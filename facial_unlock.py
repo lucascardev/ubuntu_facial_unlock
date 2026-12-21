@@ -521,6 +521,7 @@ def graphical_app():
             application.get_active_window().present()
             return
         window = Adw.ApplicationWindow(application=application, title="Desbloqueio facial")
+        window.set_icon_name("facial-unlock")
         window.set_default_size(630, 690)
 
         toasts = Adw.ToastOverlay()

@@ -19,6 +19,7 @@ install: all
 	$(INSTALL) -D -m 0755 build/pam_facial_unlock.so "$(DESTDIR)/usr/lib/facial-unlock/pam_facial_unlock.so"
 	$(INSTALL) -D -m 0755 facial_unlock.py "$(DESTDIR)/usr/bin/facial-unlock"
 	$(INSTALL) -D -m 0644 facial-unlock.desktop "$(DESTDIR)/usr/share/applications/facial-unlock.desktop"
+	$(INSTALL) -D -m 0644 docs/facial-unlock.svg "$(DESTDIR)/usr/share/icons/hicolor/scalable/apps/facial-unlock.svg"
 	$(INSTALL) -D -m 0644 pam/policy.py "$(DESTDIR)/usr/lib/facial-unlock/policy.py"
 	$(INSTALL) -D -m 0644 pam/facial-unlock.conf "$(DESTDIR)/usr/lib/tmpfiles.d/facial-unlock.conf"
 	$(INSTALL) -D -m 0644 gnome-extension/metadata.json "$(DESTDIR)/usr/share/gnome-shell/extensions/$(EXTENSION)/metadata.json"
