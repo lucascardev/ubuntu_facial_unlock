@@ -13,7 +13,7 @@ Instale o Howdy com o módulo PAM nativo `pam_howdy.so`. Mantenha o perfil globa
 No Ubuntu 26.10, o [PPA de terceiros UbuntuHandbook](https://ppa.launchpadcontent.net/ubuntuhandbook1/howdy/ubuntu/dists/) oferece o pacote Howdy 3 para `stonking`. Para instalar por essa opção:
 
 ```bash
-sudo sh -c 'pam-auth-update --disable howdy && add-apt-repository -y ppa:ubuntuhandbook1/howdy && apt-get install -y howdy libinireader0 build-essential libpam0g-dev libsystemd-dev python3-gi gir1.2-gtk-4.0'
+sudo sh -c 'add-apt-repository -y ppa:ubuntuhandbook1/howdy && apt-get install -y howdy libinireader0 build-essential libpam0g-dev libsystemd-dev python3-gi gir1.2-gtk-4.0 && pam-auth-update --disable howdy'
 ```
 
 No Howdy, configure `[video]` com o `device_path` da webcam. Use o link persistente de `/dev/v4l/by-path/`, se disponível, ou o dispositivo de captura, por exemplo `/dev/video0`. Em `[core]`, mantenha `workaround = off` para que a leitura do rosto termine antes do pedido de senha.
