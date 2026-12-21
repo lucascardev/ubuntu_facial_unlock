@@ -34,6 +34,16 @@ Pressione **Super** e procure **Desbloqueio facial**. A janela de preferências 
 
 As operações administrativas abrem um terminal para confirmação. Com a extensão ativa, o menu de **Configurações rápidas** do GNOME 51 também abre a janela durante a sessão desbloqueada. Saia e entre novamente na sessão para carregar a extensão instalada ou atualizada. Se necessário, ative **Atalho e animações** na aba **Acesso**. A ferramenta tem uma janela própria, separada da barra lateral das Configurações do GNOME.
 
+### Restringir a instalação a uma conta local
+
+Em um computador compartilhado, a pessoa que administra o aplicativo pode executar o comando abaixo na pasta do projeto, pela própria conta, depois de instalar o pacote completo. A conta precisa ter um grupo primário privado com o mesmo nome.
+
+```bash
+sudo /usr/bin/python3 -I restringir-acesso.py
+```
+
+O script restringe o aplicativo, o lançador e a extensão do GNOME ao grupo privado dessa conta e ao root. Os auxiliares do Howdy e o cadastro facial existente da conta ficam acessíveis apenas ao root. O script registra as permissões dos caminhos do pacote com `dpkg-statoverride`. Mantenha o grupo privado e reaplique a restrição após reinstalar o Ubuntu. Administradores com acesso root podem modificar essas regras. Em sessões já abertas de outras contas, o ícone pode ficar visível até o próximo login.
+
 ### Compilar a partir do código-fonte
 
 Com Git instalado, execute:
