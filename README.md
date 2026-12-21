@@ -36,6 +36,8 @@ facial-unlock ativar-sistema    # Prompts gráficos do Polkit
 
 Bloqueie a sessão com `Super+L` para testar o desbloqueio. Em um terminal do GNOME, rode `sudo -k` e depois `sudo -v` para testar a autenticação sem reutilizar o cache. Se o rosto não for reconhecido, aguarde a solicitação de senha.
 
+Nos prompts gráficos do sistema, confira a ação exibida e digite `ROSTO` para iniciar a leitura facial. Digite `SENHA` para seguir diretamente para a senha administrativa.
+
 ### Senha periódica e Wi-Fi confiável
 
 Depois de seis horas desde a última senha aceita pelo GNOME, o próximo desbloqueio pede a senha. O prazo inclui o tempo em suspensão e só é renovado pela senha. O primeiro login após reiniciar continua no fluxo normal.

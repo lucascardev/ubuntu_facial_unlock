@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include <security/pam_ext.h>
 #include <security/pam_modules.h>
 #include <systemd/sd-bus.h>
 #include <systemd/sd-login.h>
@@ -211,6 +212,19 @@ static int eligible_system_prompt(uid_t uid)
     return eligible;
 }
 
+static int confirm_system_scan(pam_handle_t *pamh)
+{
+    char *choice = NULL;
+    int result = pam_prompt(pamh, PAM_PROMPT_ECHO_OFF, &choice,
+                            "%s", "Digite ROSTO para usar a webcam ou SENHA para continuar");
+    int accepted = result == PAM_SUCCESS && choice && strcmp(choice, "ROSTO") == 0;
+    if (choice) {
+        explicit_bzero(choice, strlen(choice));
+        free(choice);
+    }
+    return accepted;
+}
+
 static int local_gdm(pam_handle_t *pamh, const char *service)
 {
     const void *remote;
@@ -275,7 +289,8 @@ PAM_EXTERN int pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc,
             animate_terminal();
             return PAM_SUCCESS;
         }
-    } else if (strcmp(service, "polkit-1") == 0 && eligible_system_prompt((uid_t) uid)) {
+    } else if (strcmp(service, "polkit-1") == 0 && eligible_system_prompt((uid_t) uid)
+               && confirm_system_scan(pamh)) {
         show_scan(pamh, argv[0], "system");
         return PAM_SUCCESS;
     }
