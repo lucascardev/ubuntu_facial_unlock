@@ -1,0 +1,7 @@
+{
+  "uuid": "facial-unlock@lucascardev",
+  "name": "Animações do Desbloqueio Facial",
+  "description": "Mostra quando o reconhecimento facial está ativo na tela de bloqueio ou numa solicitação do sistema.",
+  "shell-version": ["51"],
+  "session-modes": ["user", "unlock-dialog"]
+}

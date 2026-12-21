@@ -1,0 +1,16 @@
+.facial-unlock-indicator {
+    margin-top: 58px;
+    padding: 14px 18px 12px;
+    spacing: 9px;
+    background-color: rgba(22, 24, 30, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 20px;
+    color: white;
+}
+
+.facial-unlock-ring {
+    width: 27px;
+    height: 27px;
+    border: 3px solid #9dc6ff;
+    border-radius: 99px;
+}

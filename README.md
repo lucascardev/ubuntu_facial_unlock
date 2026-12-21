@@ -1,8 +1,8 @@
 # Facial Unlock para Ubuntu
 
-Aplicativo em português para usar a webcam no desbloqueio de uma sessão GNOME já aberta e nas solicitações de senha do `sudo` no terminal gráfico local. Se o Howdy reconhecer o rosto, o fluxo de autenticação pode prosseguir sem senha. Se o reconhecimento falhar, o serviço segue para a senha. Os dois recursos são ativados separadamente.
+Aplicativo em português para usar a webcam no desbloqueio de uma sessão GNOME já aberta, nas solicitações do `sudo` e nos prompts gráficos de administração do Polkit. Se o Howdy reconhecer o rosto, a autenticação pode prosseguir sem senha. Se o reconhecimento falhar, o serviço pede a senha. Cada integração pode ser ativada separadamente.
 
-A configuração é vinculada à conta local que fez o cadastro. Ela abrange `gdm-password` para a tela de bloqueio e `sudo` e `sudo-i` para o terminal gráfico. O primeiro login, o console virtual e o SSH seguem o fluxo normal do sistema. O `sudo` continua aplicando as regras do `sudoers` e o cache de autenticação. Para a tela de bloqueio, o app exige GDM com suporte a `GDM_AUTH_SESSION_ID`, presente no GDM 51 do Ubuntu 26.10. [GDM](https://gitlab.gnome.org/GNOME/gdm/-/blob/main/daemon/gdm-session-worker.c) · [sudoers](https://www.sudo.ws/docs/man/sudoers.man/)
+A configuração é vinculada à conta local que fez o cadastro. O primeiro login, o console virtual e o SSH seguem o fluxo normal do sistema. O `sudo` continua aplicando as regras do `sudoers` e o cache de autenticação. As animações gráficas foram feitas para o GNOME Shell 51, e o desbloqueio exige um GDM que informe a sessão de origem. O Polkit usa o agente gráfico local do GNOME e mantém suas regras de autorização. [GDM](https://gitlab.gnome.org/GNOME/gdm/-/blob/main/daemon/gdm-session-worker.c) · [sudoers](https://www.sudo.ws/docs/man/sudoers.man/) · [Extensões do GNOME Shell](https://gjs.guide/extensions/topics/session-modes.html)
 
 O Howdy guarda os modelos biométricos localmente. Uma webcam comum é suficiente para usar o app, mas o Howdy documenta que uma foto pode ser aceita. Ativar essa opção para o `sudo` permite que um reconhecimento bem-sucedido autorize comandos já concedidos à sua conta. [Segurança do Howdy](https://github.com/boltgolt/howdy#-a-note-on-security)
 
@@ -31,13 +31,38 @@ facial-unlock cadastrar
 facial-unlock testar
 facial-unlock ativar            # Tela de bloqueio
 facial-unlock ativar-terminal   # sudo e sudo -i no terminal gráfico
+facial-unlock ativar-sistema    # Prompts gráficos do Polkit
 ```
 
 Bloqueie a sessão com `Super+L` para testar o desbloqueio. Em um terminal do GNOME, rode `sudo -k` e depois `sudo -v` para testar a autenticação sem reutilizar o cache. Se o rosto não for reconhecido, aguarde a solicitação de senha.
 
+### Senha periódica e Wi-Fi confiável
+
+Depois de seis horas desde a última senha aceita pelo GNOME, o próximo desbloqueio pede a senha. O prazo inclui o tempo em suspensão e só é renovado pela senha. O primeiro login após reiniciar continua no fluxo normal.
+
+Para liberar o desbloqueio facial após o prazo em casa, conecte-se a uma rede WPA2/WPA3 pessoal e bloqueie a tela. Mantenha a webcam coberta durante a tentativa e desbloqueie com a senha. Em até dois minutos, rode:
+
+```bash
+facial-unlock confiar-wifi
+```
+
+A exceção vale para o perfil salvo e o ponto de acesso em que você confirmou a senha. Se você usa repetidores ou uma rede mesh, cadastre cada ponto que deseja aceitar. Use `facial-unlock esquecer-wifi` para remover essas exceções.
+
+### Atualizar uma instalação existente
+
+Dentro da pasta do projeto:
+
+```bash
+git pull --ff-only https://github.com/lucascardev/ubuntu_facial_unlock.git main
+bash install.sh
+facial-unlock ativar-sistema
+```
+
+O instalador atualiza a configuração da tela de bloqueio já ativa e aumenta o tempo de leitura de 4 para 8 segundos quando encontra o valor padrão. Na primeira tentativa de desbloqueio após a atualização, digite a senha para iniciar o prazo. Se as animações ainda estiverem desativadas, saia e entre novamente na sessão, depois rode `gnome-extensions enable facial-unlock@lucascardev`.
+
 ## Desativação
 
-Rode `facial-unlock desativar` para a tela de bloqueio ou `facial-unlock desativar-terminal` para o `sudo`. Os comandos removem os blocos inseridos pelo app. Use `facial-unlock apagar` para excluir os modelos faciais da sua conta do Howdy.
+Rode `facial-unlock desativar` para a tela de bloqueio, `facial-unlock desativar-terminal` para o `sudo` ou `facial-unlock desativar-sistema` para os prompts gráficos. Use `facial-unlock apagar` para excluir os modelos faciais da sua conta do Howdy.
 
 ## Verificação do projeto
 

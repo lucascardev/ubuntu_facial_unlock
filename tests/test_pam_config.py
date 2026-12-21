@@ -37,10 +37,12 @@ class PamConfigTests(unittest.TestCase):
     def test_password_stack_follows_guard_and_howdy(self):
         result = self.enable()
         block = managed_block(result)
-        self.assertIn(f"auth [success=ignore default=1] {GUARD} ana 1000", block[0])
-        self.assertIn(f"auth sufficient {MODULE}", block[0])
+        self.assertIn(f"auth [success=ignore default=3] {GUARD} ana 1000 lock", block[0])
+        self.assertIn(f"auth [success=1 default=ignore] {MODULE}", block[0])
+        self.assertIn(f"auth sufficient {GUARD} ana 1000 confirm", block[0])
         self.assertLess(result.index("pam_nologin.so"), block.start())
-        self.assertEqual(block.end(), result.index("@include common-auth"))
+        self.assertLess(result.index("@include common-auth"), result.index(f"{GUARD} ana 1000 password"))
+        self.assertLess(result.index(f"{GUARD} ana 1000 password"), block.end())
 
     def test_enable_is_idempotent_and_disable_restores_original_bytes(self):
         enabled = self.enable()
@@ -65,7 +67,22 @@ class PamConfigTests(unittest.TestCase):
 
     def test_modified_block_is_rejected(self):
         with self.assertRaises(ValueError):
-            remove_block(self.enable().replace("default=1", "default=ignore"))
+            remove_block(self.enable().replace("default=3", "default=ignore"))
+
+    def test_migrate_the_previous_gdm_configuration(self):
+        legacy = add_block(SUDO, COMMON, ACCOUNT, MODULE, "sudo")
+        old_block = managed_block(legacy)[0]
+        old_gdm = GDM.replace("@include common-auth", old_block + "@include common-auth")
+        self.assertEqual(self.enable(gdm=old_gdm), self.enable())
+
+    def test_polkit_has_scan_cleanup_and_password_fallback(self):
+        polkit = "@include common-auth\n@include common-account\n"
+        result = add_block(polkit, COMMON, ACCOUNT, MODULE, "polkit-1")
+        block = managed_block(result)
+        self.assertIn("[success=ignore default=2]", block[0])
+        self.assertIn(f"{GUARD} ana 1000 stop", block[0])
+        self.assertLess(block.start(), result.index("@include common-auth"))
+        self.assertEqual(remove_block(result), polkit)
 
     def test_sudo_services_keep_password_and_session_rules(self):
         for service in ("sudo", "sudo-i"):

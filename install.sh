@@ -61,6 +61,8 @@ fi
 
 printf 'Compilando e instalando o Facial Unlock…\n'
 make -C "$project_dir" -B install INSTALL='sudo install'
+sudo systemd-tmpfiles --create /usr/lib/tmpfiles.d/facial-unlock.conf
+sudo /usr/local/bin/facial-unlock atualizar
 
 config=/etc/howdy/config.ini
 [[ -r $config ]] || error "O pacote Howdy não disponibilizou $config."
@@ -97,6 +99,14 @@ elif [[ ! -c $current_camera ]]; then
     printf 'Escolha a webcam com v4l2-ctl --list-devices e configure device_path em sudo howdy config.\n'
 fi
 sudo /usr/bin/howdy set workaround off
+if grep -Eq '^timeout[[:space:]]*=[[:space:]]*4[[:space:]]*$' "$config"; then
+    sudo /usr/bin/howdy set timeout 8
+fi
 
 printf '\nInstalação concluída. Abra Desbloqueio facial para cadastrar seu rosto e escolher onde ativar.\n'
 /usr/local/bin/facial-unlock estado
+if command -v gnome-extensions >/dev/null; then
+    if ! gnome-extensions enable facial-unlock@lucascardev 2>/dev/null; then
+        printf 'Para ativar as animações, entre novamente na sessão e rode gnome-extensions enable facial-unlock@lucascardev.\n'
+    fi
+fi

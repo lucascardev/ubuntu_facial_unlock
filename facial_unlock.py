@@ -16,16 +16,26 @@ import tempfile
 
 APP = Path("/usr/local/bin/facial-unlock")
 GUARD = Path("/usr/local/lib/facial-unlock/pam_facial_unlock.so")
+POLICY = GUARD.with_name("policy.py")
 PAM = Path("/etc/pam.d/gdm-password")
 SUDO_PAM = (PAM.with_name("sudo"), PAM.with_name("sudo-i"))
+POLKIT = PAM.with_name("polkit-1")
+POLKIT_VENDOR = Path("/usr/lib/pam.d/polkit-1")
+POLKIT_DROPIN = Path("/etc/systemd/system/polkit-agent-helper@.service.d/60-facial-unlock.conf")
+POLKIT_UNIT = Path("/usr/lib/systemd/system/polkit-agent-helper@.service")
 COMMON_AUTH = PAM.with_name("common-auth")
 WORKER = Path("/usr/libexec/gdm-session-worker")
 BEGIN = "# BEGIN facial-unlock"
 END = "# END facial-unlock"
 BLOCK = re.compile(
     rf"^{BEGIN}\n"
-    rf"auth \[success=ignore default=1\] {re.escape(str(GUARD))} [-\w.]+ [0-9]+\n"
-    rf"auth sufficient /[\w./+-]+/pam_howdy\.so\n"
+    rf"auth \[success=ignore default=(?P<skip>[123])\] {re.escape(str(GUARD))} "
+    rf"(?P<user>[-\w.]+) (?P<uid>[0-9]+)(?P<lock> lock)?\n"
+    rf"auth (?P<compare>sufficient|\[success=1 default=ignore\]) /[\w./+-]+/pam_howdy\.so\n"
+    rf"(?P<stop>auth (?:optional|\[default=1\]) {re.escape(str(GUARD))} (?P=user) (?P=uid) stop\n)?"
+    rf"(?P<confirm>auth sufficient {re.escape(str(GUARD))} (?P=user) (?P=uid) confirm\n)?"
+    rf"(?:(?P<include>[^\S\n]*@include[^\S\n]+common-auth[^\S\n]*\n)"
+    rf"auth optional {re.escape(str(GUARD))} (?P=user) (?P=uid) password\n)?"
     rf"{END}\n",
     re.MULTILINE | re.ASCII,
 )
@@ -36,8 +46,11 @@ TOGGLES = {
     "desativar": ((PAM,), False),
     "ativar-terminal": (SUDO_PAM, True),
     "desativar-terminal": (SUDO_PAM, False),
+    "ativar-sistema": ((POLKIT,), True),
+    "desativar-sistema": ((POLKIT,), False),
 }
-ADMIN = ("cadastrar", "listar", "testar", "apagar", *TOGGLES)
+ADMIN = ("cadastrar", "listar", "testar", "apagar", "atualizar",
+         "confiar-wifi", "esquecer-wifi", *TOGGLES)
 
 
 def managed_block(content):
@@ -45,6 +58,15 @@ def managed_block(content):
     count = content.count(BEGIN) + content.count(END)
     if count != (2 if block else 0):
         raise ValueError("O bloco PAM do facial-unlock está incompleto ou foi editado.")
+    if block:
+        timed = bool(block["lock"])
+        stopped = bool(block["stop"])
+        expected = "3" if timed else "2" if stopped else "1"
+        if (block["skip"] != expected or bool(block["include"]) != timed
+            or bool(block["confirm"]) != timed or (timed and not stopped)
+            or ((block["compare"] == "sufficient") == timed)
+            or (stopped and ("[default=1]" in block["stop"]) != timed)):
+            raise ValueError("O fluxo do bloco PAM do facial-unlock foi editado.")
     return block
 
 
@@ -64,7 +86,7 @@ def add_block(content, common_auth, account, module, service="gdm-password"):
             raise ValueError("common-auth contém uma política personalizada. A integração exige a pilha padrão compatível.")
 
     if block:
-        content = content[:block.start()] + content[block.end():]
+        content = remove_block(content)
 
     if any("howdy" in line.lower() or "facial-unlock" in line for line in active_lines(content)):
         raise ValueError(f"{service} já contém outra integração de reconhecimento facial.")
@@ -93,18 +115,29 @@ def add_block(content, common_auth, account, module, service="gdm-password"):
         ):
             raise ValueError(f"{service} contém regras adicionais de autenticação após common-auth.")
 
-    lines.insert(anchor,
-        f"{BEGIN}\n"
-        f"auth [success=ignore default=1] {GUARD} {account.pw_name} {account.pw_uid}\n"
-        f"auth sufficient {module}\n"
-        f"{END}\n"
-    )
+    identity = f"{GUARD} {account.pw_name} {account.pw_uid}"
+    if service == "gdm-password":
+        managed = (
+            f"{BEGIN}\nauth [success=ignore default=3] {identity} lock\n"
+            f"auth [success=1 default=ignore] {module}\n"
+            f"auth [default=1] {identity} stop\n"
+            f"auth sufficient {identity} confirm\n"
+            f"{lines.pop(anchor)}auth optional {identity} password\n"
+        )
+    else:
+        skip = 2 if service == "polkit-1" else 1
+        managed = f"{BEGIN}\nauth [success=ignore default={skip}] {identity}\nauth sufficient {module}\n"
+    if service == "polkit-1":
+        managed += f"auth optional {identity} stop\n"
+    lines.insert(anchor, managed + f"{END}\n")
     return "".join(lines)
 
 
 def remove_block(content):
     block = managed_block(content)
-    return content[:block.start()] + content[block.end():] if block else content
+    if not block:
+        return content
+    return content[:block.start()] + (block["include"] or "") + content[block.end():]
 
 
 def trusted_file(path):
@@ -179,30 +212,67 @@ def invoking_account():
     return account
 
 
-def replace_pam(path, content):
-    info = path.stat()
+def atomic_write(path, content, template=None):
+    source = template or path
+    info = source.stat() if source.exists() else None
     descriptor, temporary = tempfile.mkstemp(prefix=".facial-unlock-", dir=path.parent)
     temp = Path(temporary)
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as stream:
             stream.write(content)
             stream.flush()
-            os.fchown(stream.fileno(), info.st_uid, info.st_gid)
-            shutil.copystat(path, temp)
+            if info:
+                os.fchown(stream.fileno(), info.st_uid, info.st_gid)
+                shutil.copystat(source, temp)
+            else:
+                os.fchmod(stream.fileno(), 0o644)
             os.fsync(stream.fileno())
         temp.replace(path)
     finally:
         temp.unlink(missing_ok=True)
 
 
-def set_integration(account, paths, enable):
+def polkit_dropin(device=None):
+    if POLKIT_DROPIN.is_symlink():
+        raise ValueError("A configuração do Facial Unlock no Polkit é um link simbólico.")
+    original = None
+    if POLKIT_DROPIN.is_file():
+        original = trusted_file(POLKIT_DROPIN).read_text(encoding="utf-8")
+        if not original.startswith(f"{BEGIN}\n"):
+            raise ValueError("Já existe uma configuração personalizada no caminho do Facial Unlock para o Polkit.")
+    if device is None:
+        POLKIT_DROPIN.unlink(missing_ok=True)
+    else:
+        if not re.fullmatch(r"/dev/[a-zA-Z0-9_.:/+-]+", str(device)):
+            raise ValueError("Escolha um caminho V4L2 compatível para o Polkit.")
+        POLKIT_DROPIN.parent.mkdir(mode=0o755, exist_ok=True)
+        atomic_write(POLKIT_DROPIN, f"{BEGIN}\n[Service]\nPrivateDevices=no\n"
+                     f"DevicePolicy=strict\nDeviceAllow={device} rw\n"
+                     f"ReadWritePaths=-/run/facial-unlock\n")
+    try:
+        subprocess.run(["/usr/bin/systemctl", "daemon-reload"], check=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        if original is None:
+            POLKIT_DROPIN.unlink(missing_ok=True)
+        else:
+            atomic_write(POLKIT_DROPIN, original)
+        raise
+
+
+def set_integration(account, paths, enable, upgrading=False):
     module = None
+    device = None
     if enable:
         if PAM in paths and b"GDM_AUTH_SESSION_ID\0" not in WORKER.read_bytes():
             raise ValueError("Esta versão do GDM não identifica a sessão de origem no PAM.")
         trusted_file(GUARD)
         module = howdy_module()
-        device = check_camera_config()
+        if POLKIT in paths:
+            trusted_file(POLKIT_UNIT)
+            trusted_file(POLKIT_VENDOR)
+        if not upgrading:
+            device = check_camera_config()
+    if enable and not upgrading:
         models = subprocess.run(
             [howdy_binary(), f"--user={account.pw_name}", "--plain", "list"],
             capture_output=True, text=True, check=False, timeout=15,
@@ -211,8 +281,8 @@ def set_integration(account, paths, enable):
             raise ValueError("Cadastre um rosto antes de ativar o desbloqueio.")
         print(f"Câmera configurada: {device}")
         print("Com uma webcam comum, o Howdy pode aceitar uma foto do rosto cadastrado.")
-        if SUDO_PAM == paths:
-            print("O reconhecimento poderá autorizar comandos conforme as permissões atuais do sudo.")
+        if paths != (PAM,):
+            print("O reconhecimento poderá autorizar ações administrativas já concedidas à sua conta.")
         if input("Digite ROSTO para confirmar e ativar: ").strip() != "ROSTO":
             raise ValueError("Ativação cancelada.")
 
@@ -224,53 +294,69 @@ def set_integration(account, paths, enable):
         for path in paths:
             if path.is_symlink():
                 raise ValueError(f"{path.name} é um link simbólico. Use a configuração normal do Ubuntu.")
-            trusted_file(path)
-            content = path.read_bytes().decode("utf-8")
+            if not path.exists() and (path != POLKIT or not enable):
+                continue
+            source = path if path.exists() else POLKIT_VENDOR
+            trusted_file(source)
+            content = source.read_bytes().decode("utf-8")
             block = managed_block(content)
             if enable:
-                if block and f" {account.pw_name} {account.pw_uid}\n" not in block[0]:
+                if upgrading and not block:
+                    continue
+                if block and (block["user"], block["uid"]) != (account.pw_name, str(account.pw_uid)):
                     raise ValueError("Desative a configuração da outra conta antes de ativar para esta conta.")
                 updated = add_block(content, common, account, module, path.name)
             else:
                 updated = remove_block(content)
             if updated != content:
-                changes.append((path, content, updated))
+                changes.append((path, source, content, updated))
 
         applied = []
         try:
-            for path, content, updated in changes:
-                replace_pam(path, updated)
-                applied.append((path, content))
-        except OSError:
-            for path, content in reversed(applied):
-                replace_pam(path, content)
+            for path, source, content, updated in changes:
+                atomic_write(path, updated, source)
+                applied.append((path, source, content))
+            if POLKIT in paths:
+                polkit_dropin(device if enable else None)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            for path, source, content in reversed(applied):
+                if path == source:
+                    atomic_write(path, content)
+                else:
+                    path.unlink(missing_ok=True)
             raise
         if changes:
             os.fsync(directory_fd)
     finally:
         os.close(directory_fd)
-    label = "Tela de bloqueio" if paths == (PAM,) else "Terminal local (sudo)"
+    label = {(PAM,): "Tela de bloqueio", SUDO_PAM: "Terminal local (sudo)",
+             (POLKIT,): "Ferramentas do sistema"}[paths]
     print(f"{label} · {'Ativado' if enable else 'Desativado'}")
 
 
 def enrollment_for(path):
     block = managed_block(path.read_text(encoding="utf-8")) if path.is_file() else None
     if block:
-        return block[0].splitlines()[1].split()[-2]
+        return block["user"]
     return None
 
 
 def status():
-    services = {"Tela de bloqueio": (PAM,), "Terminal local": SUDO_PAM}
+    services = {"Tela de bloqueio": (PAM,), "Terminal local": SUDO_PAM,
+                "Ferramentas do sistema": (POLKIT,)}
     integrations = []
     for label, paths in services.items():
         users = {enrollment_for(path) for path in paths}
         if users == {None}:
             state = "Desativado"
         elif len(users) == 1:
-            state = f"Ativado para {users.pop()}"
+            state = f"Ativado para {next(iter(users))}"
         else:
             state = "Configuração parcial"
+        if paths == (PAM,) and users != {None}:
+            block = managed_block(PAM.read_text(encoding="utf-8"))
+            if not block["include"]:
+                state += " · Rode facial-unlock atualizar para aplicar o prazo de seis horas"
         integrations.append(f"{label} · {state}")
     backend = "Instalado" if any(Path(path).is_file() for path in ("/usr/bin/howdy", "/usr/local/bin/howdy")) else "Instalação pendente"
     cameras = ", ".join(path.name for path in sorted(Path("/dev").glob("video[0-9]*"))) or "Nenhuma acessível"
@@ -288,6 +374,17 @@ def admin_action(command):
         paths, enable = TOGGLES[command]
         set_integration(account, paths, enable)
         return 0
+    if command == "atualizar":
+        if enrollment_for(PAM) == account.pw_name:
+            set_integration(account, (PAM,), True, upgrading=True)
+        return 0
+    if command in {"confiar-wifi", "esquecer-wifi"}:
+        trusted_file(POLICY)
+        action = "trust" if command == "confiar-wifi" else "forget"
+        return subprocess.run(
+            ["/usr/bin/timeout", "8s", "/usr/bin/python3", "-I", POLICY, action, str(account.pw_uid)],
+            check=False,
+        ).returncode
     backend = howdy_binary()
     action = {"cadastrar": "add", "listar": "list", "testar": "test", "apagar": "clear"}[command]
     return subprocess.run([backend, f"--user={account.pw_name}", action], check=False).returncode
@@ -310,7 +407,7 @@ def graphical_app():
 
     def activate(application):
         window = Gtk.ApplicationWindow(application=application, title="Desbloqueio facial")
-        window.set_default_size(500, 420)
+        window.set_default_size(510, 505)
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         for edge in ("top", "bottom", "start", "end"):
             getattr(content, f"set_margin_{edge}")(24)
@@ -343,6 +440,8 @@ def graphical_app():
             (("Ver cadastros", "listar"), ("Apagar cadastros", "apagar")),
             (("Ativar tela de bloqueio", "ativar"), ("Desativar tela de bloqueio", "desativar")),
             (("Ativar sudo no terminal", "ativar-terminal"), ("Desativar sudo no terminal", "desativar-terminal")),
+            (("Ativar ferramentas do sistema", "ativar-sistema"), ("Desativar ferramentas do sistema", "desativar-sistema")),
+            (("Confiar neste Wi-Fi", "confiar-wifi"), ("Esquecer Wi-Fi confiáveis", "esquecer-wifi")),
         ):
             row = Gtk.Box(spacing=8, homogeneous=True)
             for label, command in group:
