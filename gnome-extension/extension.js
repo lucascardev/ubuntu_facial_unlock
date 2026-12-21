@@ -53,7 +53,7 @@ export default class FacialUnlockAnimations extends Extension {
         this._settings = new SystemIndicator();
         this._shortcut = new QuickToggle({
             title: 'Desbloqueio facial',
-            iconName: 'camera-web-symbolic',
+            gicon: Gio.icon_new_for_string('/usr/share/icons/hicolor/scalable/apps/facial-unlock.svg'),
             toggleMode: false,
             visible: false,
         });

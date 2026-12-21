@@ -260,6 +260,16 @@ PAM_EXTERN int pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc,
         || !account || account->pw_uid != (uid_t) uid)
         return PAM_IGNORE;
 
+    if (strcmp(service, "polkit-1") == 0 &&
+        (argc == 2 || (argc == 3 && strcmp(argv[2], "auto") == 0))) {
+        if (!eligible_system_prompt((uid_t) uid))
+            return PAM_IGNORE;
+        if (argc == 2 && !confirm_system_scan(pamh))
+            return PAM_IGNORE;
+        show_scan(pamh, argv[0], "system");
+        return PAM_SUCCESS;
+    }
+
     if (argc == 3) {
         if (strcmp(argv[2], "stop") == 0)
             pam_set_data(pamh, SCAN_DATA, NULL, NULL);
@@ -289,10 +299,6 @@ PAM_EXTERN int pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc,
             animate_terminal();
             return PAM_SUCCESS;
         }
-    } else if (strcmp(service, "polkit-1") == 0 && eligible_system_prompt((uid_t) uid)
-               && confirm_system_scan(pamh)) {
-        show_scan(pamh, argv[0], "system");
-        return PAM_SUCCESS;
     }
 
     return PAM_IGNORE;

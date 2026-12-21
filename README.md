@@ -34,6 +34,16 @@ Pressione **Super** e procure **Desbloqueio facial**. A janela de preferências 
 
 As operações administrativas abrem um terminal para confirmação. Com a extensão ativa, o menu de **Configurações rápidas** do GNOME 51 também abre a janela durante a sessão desbloqueada. Saia e entre novamente na sessão para carregar a extensão instalada ou atualizada. Se necessário, ative **Atalho e animações** na aba **Acesso**. A ferramenta tem uma janela própria, separada da barra lateral das Configurações do GNOME.
 
+### Restringir a instalação a uma conta local
+
+Em um computador compartilhado, a pessoa que administra o aplicativo pode executar o comando abaixo na pasta do projeto, pela própria conta, depois de instalar o pacote completo. A conta precisa ter um grupo primário privado com o mesmo nome.
+
+```bash
+sudo /usr/bin/python3 -I restringir-acesso.py
+```
+
+O script restringe o aplicativo, o lançador e a extensão do GNOME ao grupo privado dessa conta e ao root. Os auxiliares do Howdy e o cadastro facial existente da conta ficam acessíveis apenas ao root. O script registra as permissões dos caminhos do pacote com `dpkg-statoverride`. Mantenha o grupo privado e reaplique a restrição após reinstalar o Ubuntu. Administradores com acesso root podem modificar essas regras. Em sessões já abertas de outras contas, o ícone pode ficar visível até o próximo login.
+
 ### Compilar a partir do código-fonte
 
 Com Git instalado, execute:
@@ -59,7 +69,11 @@ facial-unlock ativar-sistema    # Prompts gráficos do Polkit
 
 Bloqueie a sessão com `Super+L` para testar o desbloqueio. Em um terminal do GNOME, rode `sudo -k` e depois `sudo -v` para testar a autenticação sem reutilizar o cache. Se o rosto não for reconhecido, aguarde a solicitação de senha.
 
-Nos prompts gráficos do sistema, confira a ação exibida e digite `ROSTO` para iniciar a leitura facial. Digite `SENHA` para seguir diretamente para a senha administrativa.
+Por padrão, nos prompts gráficos do sistema, confira a ação exibida e digite `ROSTO` para iniciar a leitura facial. Digite `SENHA` para seguir diretamente para a senha administrativa.
+
+Para iniciar a câmera sem digitar nada em cada solicitação, ative **Leitura automática no Polkit** na aba **Acesso** após habilitar as ferramentas do sistema. Pelo terminal, use `facial-unlock sistema-automatico`. Nesse modo, uma solicitação inesperada pode ser autorizada apenas porque a câmera reconheceu seu rosto. A leitura continua limitada à sua conta na sessão gráfica local desbloqueada. Em caso de falha, o sistema pede a senha.
+
+Teste com `pkexec /usr/bin/true`. O comando termina sem saída quando autorizado. Para voltar à confirmação manual, use `facial-unlock sistema-confirmar`.
 
 ### Senha periódica e Wi-Fi confiável
 
