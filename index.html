@@ -44,9 +44,9 @@
 <div class="cards">
 <article><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg><h3>Tela de bloqueio</h3><p>Faça o primeiro login com a senha. Depois, pressione <kbd>Super</kbd> + <kbd>L</kbd> para bloquear a tela e teste o desbloqueio olhando para a webcam.</p></article>
 <article><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg><h3>Terminal local</h3><p>Para testar o <code>sudo</code> no terminal gráfico sem reutilizar uma autorização anterior, execute <code>sudo -k</code> e depois <code>sudo -v</code>.</p></article>
-<article><svg viewBox="0 0 24 24"><path d="m12 2 9 4v5q0 7-9 11Q3 18 3 11V6zM8 12l3 3 5-6"/></svg><h3>Ferramentas do sistema</h3><p>No diálogo do Polkit, confira qual ação será autorizada. Digite <code>ROSTO</code> para iniciar a leitura ou <code>SENHA</code> para usar sua senha.</p></article>
+<article><svg viewBox="0 0 24 24"><path d="m12 2 9 4v5q0 7-9 11Q3 18 3 11V6zM8 12l3 3 5-6"/></svg><h3>Ferramentas do sistema</h3><p>Por padrão, digite <code>ROSTO</code> ou <code>SENHA</code> no diálogo. Para iniciar a câmera sem digitar, ative <strong>Leitura automática no Polkit</strong> em Acesso. Teste com <code>pkexec /usr/bin/true</code>.</p></article>
 </div>
-<aside><strong>Antes de autorizar ações administrativas</strong><p>Uma webcam comum pode aceitar uma foto. Considere esse risco antes de ativar o reconhecimento para o sudo ou o Polkit. Os cadastros faciais ficam no seu computador. <a href="https://github.com/boltgolt/howdy#-a-note-on-security">Segurança do Howdy ↗</a></p></aside>
+<aside><strong>Antes de autorizar ações administrativas</strong><p>No modo automático, uma solicitação inesperada pode ser autorizada quando a câmera reconhecer você. Uma webcam comum pode aceitar uma foto. Considere esse risco antes de ativar o reconhecimento para o sudo ou o Polkit. Os cadastros faciais ficam no seu computador. <a href="https://github.com/boltgolt/howdy#-a-note-on-security">Segurança do Howdy ↗</a></p></aside>
 </div></section>
 <section id="duvidas"><div class="wrap faq">
 <div class="label">03 / AJUDA</div><h2>Dúvidas frequentes</h2>
