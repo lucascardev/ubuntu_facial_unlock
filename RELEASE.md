@@ -1,8 +1,10 @@
 ## Pacote completo com Howdy · Ubuntu 26.10 amd64
 
+Agora com ícone próprio no GNOME. [Guia de instalação e uso](https://lucascardev.github.io/ubuntu_facial_unlock/)
+
 Um único instalador com o Howdy 3, o módulo PAM, a biblioteca Python do dlib e os três modelos genéricos de reconhecimento. Compatível com Python 3.14 e GNOME Shell 51. O APT resolve as demais dependências do Ubuntu. Dispensa instalar o PPA do Howdy.
 
-**[Baixar o instalador .deb](https://github.com/lucascardev/ubuntu_facial_unlock/releases/download/v1.1.0/facial-unlock_amd64.deb)** · [SHA256SUMS](https://github.com/lucascardev/ubuntu_facial_unlock/releases/download/v1.1.0/SHA256SUMS)
+**[Baixar o instalador .deb](https://github.com/lucascardev/ubuntu_facial_unlock/releases/download/v1.1.1/facial-unlock_amd64.deb)** · [SHA256SUMS](https://github.com/lucascardev/ubuntu_facial_unlock/releases/download/v1.1.1/SHA256SUMS)
 
 Na pasta dos dois arquivos, execute:
 
@@ -16,4 +18,4 @@ Abra **Desbloqueio facial**. Para o primeiro uso, cadastre seu rosto e escolha a
 
 **Segurança** — Uma webcam comum pode aceitar uma foto. Considere esse risco antes de habilitar o reconhecimento para ações administrativas. O primeiro login usa senha.
 
-[Guia de instalação, atualização e remoção](https://github.com/lucascardev/ubuntu_facial_unlock/blob/v1.1.0/README.md)
+[Guia de instalação, atualização e remoção](https://github.com/lucascardev/ubuntu_facial_unlock/blob/v1.1.1/README.md)

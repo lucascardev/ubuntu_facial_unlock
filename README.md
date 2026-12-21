@@ -1,5 +1,7 @@
 # Facial Unlock para Ubuntu
 
+[Guia de instalação e uso](https://lucascardev.github.io/ubuntu_facial_unlock/)
+
 Aplicativo em português para usar a webcam no desbloqueio de uma sessão GNOME já aberta, nas solicitações do `sudo` e nos prompts gráficos de administração do Polkit. Se o Howdy reconhecer o rosto, a autenticação pode prosseguir sem senha. Se o reconhecimento falhar, o serviço pede a senha. Cada integração pode ser ativada separadamente.
 
 A configuração é vinculada à conta local que fez o cadastro. O primeiro login, o console virtual e o SSH seguem o fluxo normal do sistema. O `sudo` continua aplicando as regras do `sudoers` e o cache de autenticação. As animações gráficas foram feitas para o GNOME Shell 51, e o desbloqueio exige um GDM que informe a sessão de origem. O Polkit usa o agente gráfico local do GNOME e mantém suas regras de autorização. [GDM](https://gitlab.gnome.org/GNOME/gdm/-/blob/main/daemon/gdm-session-worker.c) · [sudoers](https://www.sudo.ws/docs/man/sudoers.man/) · [Extensões do GNOME Shell](https://gjs.guide/extensions/topics/session-modes.html)
