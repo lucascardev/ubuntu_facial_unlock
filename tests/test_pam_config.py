@@ -1,0 +1,87 @@
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from facial_unlock import GUARD, add_block, managed_block, remove_block
+
+
+GDM = """#%PAM-1.0
+auth requisite pam_nologin.so
+auth required pam_succeed_if.so user != root quiet_success
+@include common-auth
+auth optional pam_gnome_keyring.so
+@include common-account
+@include common-session
+@include common-password
+"""
+COMMON = """auth [success=1 default=ignore] pam_unix.so nullok
+auth requisite pam_deny.so
+auth required pam_permit.so
+auth optional pam_cap.so
+"""
+SUDO = """#%PAM-1.0
+session required pam_limits.so
+session required pam_env.so readenv=1 user_readenv=0
+@include common-auth
+@include common-account
+@include common-session-noninteractive
+"""
+ACCOUNT = SimpleNamespace(pw_name="ana", pw_uid=1000)
+MODULE = Path("/usr/lib/security/pam_howdy.so")
+
+
+class PamConfigTests(unittest.TestCase):
+    def enable(self, gdm=GDM, common=COMMON):
+        return add_block(gdm, common, ACCOUNT, MODULE)
+
+    def test_password_stack_follows_guard_and_howdy(self):
+        result = self.enable()
+        block = managed_block(result)
+        self.assertIn(f"auth [success=ignore default=1] {GUARD} ana 1000", block[0])
+        self.assertIn(f"auth sufficient {MODULE}", block[0])
+        self.assertLess(result.index("pam_nologin.so"), block.start())
+        self.assertEqual(block.end(), result.index("@include common-auth"))
+
+    def test_enable_is_idempotent_and_disable_restores_original_bytes(self):
+        enabled = self.enable()
+        self.assertEqual(self.enable(enabled), enabled)
+        self.assertEqual(remove_block(enabled), GDM)
+        self.assertEqual(remove_block(GDM), GDM)
+
+    def test_disable_preserves_changes_outside_the_managed_block(self):
+        change = "session optional pam_keyinit.so\n"
+        self.assertEqual(remove_block(self.enable() + change), GDM + change)
+
+    def test_existing_biometric_or_second_factor_policy_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.enable(common=COMMON + "auth required pam_u2f.so\n")
+        with self.assertRaises(ValueError):
+            self.enable(gdm=GDM + "auth sufficient pam_howdy.so\n")
+
+    def test_preceding_jump_cannot_skip_guard(self):
+        altered = GDM.replace("@include common-auth", "auth [success=2 default=ignore] pam_unix.so\n@include common-auth")
+        with self.assertRaises(ValueError):
+            self.enable(gdm=altered)
+
+    def test_modified_block_is_rejected(self):
+        with self.assertRaises(ValueError):
+            remove_block(self.enable().replace("default=1", "default=ignore"))
+
+    def test_sudo_services_keep_password_and_session_rules(self):
+        for service in ("sudo", "sudo-i"):
+            with self.subTest(service=service):
+                content = SUDO if service == "sudo" else SUDO.replace("-noninteractive", "")
+                enabled = add_block(content, COMMON, ACCOUNT, MODULE, service)
+                block = managed_block(enabled)
+                self.assertLess(enabled.index("pam_limits.so"), block.start())
+                self.assertEqual(block.end(), enabled.index("@include common-auth"))
+                self.assertEqual(remove_block(enabled), content)
+
+    def test_unexpected_sudo_auth_rule_is_rejected(self):
+        content = SUDO.replace("@include common-auth", "auth sufficient pam_permit.so\n@include common-auth")
+        with self.assertRaises(ValueError):
+            add_block(content, COMMON, ACCOUNT, MODULE, "sudo")
+
+
+if __name__ == "__main__":
+    unittest.main()
