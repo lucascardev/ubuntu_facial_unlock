@@ -14,8 +14,8 @@ import subprocess
 import sys
 import tempfile
 
-APP = Path("/usr/local/bin/facial-unlock")
-GUARD = Path("/usr/local/lib/facial-unlock/pam_facial_unlock.so")
+APP = Path("/usr/bin/facial-unlock")
+GUARD = Path("/usr/lib/facial-unlock/pam_facial_unlock.so")
 POLICY = GUARD.with_name("policy.py")
 PAM = Path("/etc/pam.d/gdm-password")
 SUDO_PAM = (PAM.with_name("sudo"), PAM.with_name("sudo-i"))
@@ -334,6 +334,56 @@ def set_integration(account, paths, enable, upgrading=False):
     print(f"{label} · {'Ativado' if enable else 'Desativado'}")
 
 
+def package_content(content, service, remove):
+    """Migrate only the recognized PAM block, preserving local rules around it."""
+    start = content.find(BEGIN)
+    end = content.find(END, start) + len(END)
+    if start < 0 or end <= start:
+        managed_block(content)
+        return content
+    normalized = (content[:start] + content[start:end].replace(
+        "/usr/local/lib/facial-unlock/pam_facial_unlock.so", str(GUARD)) + content[end:])
+    block = managed_block(normalized)
+    if remove:
+        return remove_block(normalized)
+    if service == "gdm-password" and not block["lock"]:
+        account = pwd.getpwuid(int(block["uid"]))
+        if account.pw_name != block["user"]:
+            raise ValueError("A conta configurada no GDM mudou.")
+        return add_block(normalized, COMMON_AUTH.read_text(), account, howdy_module())
+    return normalized
+
+
+def package_integrations(remove):
+    directory = os.open(PAM.parent, os.O_RDONLY | os.O_DIRECTORY)
+    applied = []
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        changes = []
+        for path in (PAM, *SUDO_PAM, POLKIT):
+            if not path.is_file():
+                continue
+            original = path.read_bytes().decode()
+            updated = package_content(original, path.name, remove)
+            if original != updated:
+                if path.is_symlink():
+                    raise ValueError(f"Link inesperado em {path}")
+                trusted_file(path)
+                changes.append((path, original, updated))
+        for path, original, updated in changes:
+            atomic_write(path, updated)
+            applied.append((path, original))
+        os.fsync(directory)
+        if remove and POLKIT_DROPIN.exists():
+            polkit_dropin(None)
+    except Exception:
+        for path, original in reversed(applied):
+            atomic_write(path, original)
+        raise
+    finally:
+        os.close(directory)
+
+
 def enrollment_for(path):
     block = managed_block(path.read_text(encoding="utf-8")) if path.is_file() else None
     if block:
@@ -367,7 +417,7 @@ def admin_action(command):
     account = invoking_account()
     if os.geteuid() != 0:
         if not APP.is_file():
-            raise ValueError("Instale o aplicativo com make e sudo make install.")
+            raise ValueError("Instale o aplicativo com bash install.sh.")
         trusted_file(APP)
         return subprocess.run(["/usr/bin/sudo", "--", APP, command], check=False).returncode
     if command in TOGGLES:
@@ -457,75 +507,139 @@ def graphical_app():
     import gi
     gi.require_version("Gdk", "4.0")
     gi.require_version("Gtk", "4.0")
-    from gi.repository import Gdk, GLib, Gtk
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw, Gdk, Gio, GLib, Gtk
     from threading import Thread
 
     if Gdk.Display.get_default() is None:
-        raise ValueError("Não foi possível conectar à sessão gráfica. Use facial-unlock --help para ver os comandos.")
+        raise ValueError("Abra o aplicativo em uma sessão gráfica.")
 
-    app = Gtk.Application(application_id="local.facialunlock.Manager")
+    app = Adw.Application(application_id="local.facialunlock.Manager")
 
     def activate(application):
-        window = Gtk.ApplicationWindow(application=application, title="Desbloqueio facial")
-        window.set_default_size(510, 505)
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        for edge in ("top", "bottom", "start", "end"):
-            getattr(content, f"set_margin_{edge}")(24)
-        window.set_child(content)
+        if application.get_active_window():
+            application.get_active_window().present()
+            return
+        window = Adw.ApplicationWindow(application=application, title="Desbloqueio facial")
+        window.set_default_size(630, 690)
 
-        title = Gtk.Label(label="Desbloqueio facial", xalign=0)
-        title.add_css_class("title-1")
-        content.append(title)
-        summary = Gtk.Label(xalign=0, wrap=True)
-        summary.set_selectable(True)
-        content.append(summary)
-        feedback = Gtk.Label(xalign=0, wrap=True)
-        feedback.add_css_class("error")
+        toasts = Adw.ToastOverlay()
+        window.set_content(toasts)
+        layout = Adw.ToolbarView()
+        toasts.set_child(layout)
+        stack = Adw.ViewStack()
+        layout.set_content(stack)
+        header = Adw.HeaderBar()
+        header.set_title_widget(Adw.ViewSwitcher(stack=stack))
+        layout.add_top_bar(header)
 
-        def refresh(*_):
-            try:
-                summary.set_text(status())
-            except (OSError, ValueError) as error:
-                summary.set_text(str(error))
+        def page(title, icon):
+            item = Adw.PreferencesPage(title=title, icon_name=icon)
+            stack.add_titled_with_icon(item, title, title, icon)
+            return item
+
+        def group(parent, title, description=None):
+            item = Adw.PreferencesGroup(title=title, description=description)
+            parent.add(item)
+            return item
 
         def run_action(_button, command):
             try:
                 subprocess.Popen(["/usr/bin/x-terminal-emulator", "-e", APP, "--terminal", command])
-                feedback.set_text("")
             except OSError as error:
-                feedback.set_text(f"Não foi possível abrir o terminal. {error}")
+                toasts.add_toast(Adw.Toast(title=str(error)))
 
-        for group in (
-            (("Cadastrar rosto", "cadastrar"), ("Testar câmera", "testar")),
-            (("Ver cadastros", "listar"), ("Apagar cadastros", "apagar")),
-            (("Ativar tela de bloqueio", "ativar"), ("Desativar tela de bloqueio", "desativar")),
-            (("Ativar sudo no terminal", "ativar-terminal"), ("Desativar sudo no terminal", "desativar-terminal")),
-            (("Ativar ferramentas do sistema", "ativar-sistema"), ("Desativar ferramentas do sistema", "desativar-sistema")),
-            (("Confiar neste Wi-Fi", "confiar-wifi"), ("Esquecer Wi-Fi confiáveis", "esquecer-wifi")),
-        ):
-            row = Gtk.Box(spacing=8, homogeneous=True)
-            for label, command in group:
-                button = Gtk.Button(label=label)
+        def row(parent, title, icon, label, command=None, subtitle=""):
+            item = Adw.ActionRow(title=title, subtitle=subtitle, use_markup=False)
+            item.add_prefix(Gtk.Image.new_from_icon_name(icon))
+            button = Gtk.Button(label=label, valign=Gtk.Align.CENTER)
+            if command:
                 button.connect("clicked", run_action, command)
-                row.append(button)
-            content.append(row)
-        refresh_button = Gtk.Button(label="Atualizar estado", halign=Gtk.Align.START)
-        refresh_button.connect("clicked", refresh)
-        versions = Gtk.Label(xalign=0, wrap=True)
-        content.append(versions)
-        controls = Gtk.Box(spacing=8)
-        controls.append(refresh_button)
-        verify = Gtk.Button(label="Verificar atualizações")
-        update = Gtk.Button(label="Instalar atualização")
+            item.add_suffix(button)
+            item.set_activatable_widget(button)
+            parent.add(item)
+            return item, button
+
+        access = page("Acesso", "system-lock-screen-symbolic")
+        personal = page("Rosto e Wi-Fi", "camera-web-symbolic")
+        updates = page("Atualizações", "software-update-available-symbolic")
+        services = group(access, "Onde usar o rosto",
+                         "O primeiro login exige senha. Se a leitura falhar, use sua senha.")
+        rows = []
+        for title, icon, paths, suffix in (
+            ("Tela de bloqueio", "system-lock-screen-symbolic", (PAM,), ""),
+            ("Terminal (sudo)", "utilities-terminal-symbolic", SUDO_PAM, "-terminal"),
+            ("Ferramentas do sistema", "preferences-system-symbolic", (POLKIT,), "-sistema"),
+        ):
+            item, button = row(services, title, icon, "Ativar")
+            button.connect("clicked", lambda b, s=suffix: run_action(
+                b, ("desativar" if b.get_label() == "Desativar" else "ativar") + s))
+            rows.append((item, button, paths))
+
+        appearance = group(access, "Integração com o GNOME")
+        shell, toggle = row(appearance, "Atalho e animações", "preferences-desktop-symbolic", "Ativar",
+                            subtitle="Configurações rápidas, bloqueio e prompts gráficos")
+        extension = "facial-unlock@lucascardev"
+
+        def toggle_shell(button):
+            action = "disable" if button.get_label() == "Desativar" else "enable"
+            try:
+                subprocess.run(["/usr/bin/gnome-extensions", action, extension],
+                               capture_output=True, check=True, timeout=4)
+                refresh()
+            except (OSError, subprocess.SubprocessError):
+                toasts.add_toast(Adw.Toast(title="Saia da sessão e entre novamente para carregar a extensão."))
+
+        toggle.connect("clicked", toggle_shell)
+        group(access, "Segurança", "Uma webcam comum pode aceitar uma foto. "
+              "Confira a ação antes de autorizar o acesso administrativo.")
+
+        faces = group(personal, "Reconhecimento facial")
+        camera, _ = row(faces, "Webcam", "camera-web-symbolic", "Testar", "testar")
+        row(faces, "Novo rosto", "list-add-symbolic", "Cadastrar", "cadastrar")
+        row(faces, "Rostos cadastrados", "avatar-default-symbolic", "Ver lista", "listar")
+        _, clear = row(faces, "Todos os cadastros", "user-trash-symbolic", "Apagar", "apagar")
+        clear.add_css_class("destructive-action")
+        wifi = group(personal, "Wi-Fi confiável",
+                     "Após seis horas, o desbloqueio exige senha fora das redes confiáveis. "
+                     "Confie nesta rede até dois minutos depois de desbloquear com a senha.")
+        row(wifi, "Rede atual", "network-wireless-symbolic", "Confiar", "confiar-wifi")
+        row(wifi, "Redes confiáveis", "edit-clear-symbolic", "Esquecer todas", "esquecer-wifi")
+
+        def refresh(*_):
+            for item, button, paths in rows:
+                try:
+                    users = {enrollment_for(path) for path in paths}
+                    active = users != {None}
+                    state = "Desativado"
+                    if active:
+                        state = "Configuração parcial" if len(users) > 1 else f"Ativado para {users.pop()}"
+                    item.set_subtitle(state)
+                    button.set_label("Desativar" if active else "Ativar")
+                    button.set_sensitive(True)
+                except (ValueError, OSError) as error:
+                    button.set_sensitive(False)
+                    item.set_subtitle(str(error))
+            try:
+                camera.set_subtitle(str(check_camera_config()))
+            except (OSError, ValueError, configparser.Error) as error:
+                camera.set_subtitle(str(error))
+            settings = Gio.Settings.new("org.gnome.shell")
+            enabled = extension in settings.get_strv("enabled-extensions")
+            toggle.set_label("Desativar" if enabled else "Ativar")
+            shell.set_subtitle("Extensões desativadas pelo GNOME" if settings.get_boolean("disable-user-extensions")
+                               else "Configurações rápidas e animações na sessão")
+
+        releases = group(updates, "Versão do aplicativo",
+                         "O GitHub é consultado ao abrir. A instalação pede sua confirmação.")
+        versions, verify = row(releases, "Facial Unlock", "software-update-available-symbolic", "Verificar")
+        available_row, update = row(releases, "Nova versão", "folder-download-symbolic",
+                                    "Instalar", "atualizar-app")
         update.add_css_class("suggested-action")
-        update.connect("clicked", run_action, "atualizar-app")
-        controls.append(verify)
-        controls.append(update)
-        content.append(controls)
 
         def show_version(message, available):
-            versions.set_text(message)
-            update.set_visible(available)
+            versions.set_subtitle(message)
+            available_row.set_visible(available)
             verify.set_sensitive(True)
             return GLib.SOURCE_REMOVE
 
@@ -538,13 +652,12 @@ def graphical_app():
 
         def check(*_):
             verify.set_sensitive(False)
-            update.set_visible(False)
-            versions.set_text("Consultando atualizações no GitHub…")
+            available_row.set_visible(False)
+            versions.set_subtitle("Consultando atualizações no GitHub…")
             Thread(target=query, daemon=True).start()
 
         verify.connect("clicked", check)
         check()
-        content.append(feedback)
         window.connect("notify::is-active", refresh)
         refresh()
         window.present()

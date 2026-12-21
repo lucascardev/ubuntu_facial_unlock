@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+if [ "$1" = configure ]; then
+    if grep -Eiq "^[[:space:]]*auth[[:space:]]+[^#]*howdy" /etc/pam.d/common-auth; then
+        pam-auth-update --disable howdy
+        if grep -Eiq "^[[:space:]]*auth[[:space:]]+[^#]*howdy" /etc/pam.d/common-auth; then
+            echo "Revise o perfil global do Howdy em common-auth." >&2
+            exit 1
+        fi
+    fi
+    systemd-tmpfiles --create /usr/lib/tmpfiles.d/facial-unlock.conf
+    /usr/lib/facial-unlock/maintenance configure
+fi

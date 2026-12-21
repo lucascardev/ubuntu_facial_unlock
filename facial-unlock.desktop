@@ -1,9 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Desbloqueio facial
-Comment=Gerenciar o desbloqueio facial da sessão GNOME
-Exec=/usr/local/bin/facial-unlock
+Comment=Configurar reconhecimento facial, acesso administrativo e redes confiáveis
+Exec=/usr/bin/facial-unlock
 Icon=preferences-desktop-user
 Terminal=false
-Categories=Settings;Security;
+Categories=GNOME;GTK;Settings;Security;
+Keywords=Configurações;Biometria;Rosto;Senha;Câmera;Wi-Fi;sudo;Howdy;
 StartupNotify=true

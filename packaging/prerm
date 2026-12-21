@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+if [ "$1" = remove ]; then
+    /usr/lib/facial-unlock/maintenance remove
+fi

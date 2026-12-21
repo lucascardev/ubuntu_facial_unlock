@@ -1,0 +1,39 @@
+#!/usr/bin/python3 -I
+"""Apply package changes only to recognized Facial Unlock files."""
+import hashlib
+from pathlib import Path
+import runpy
+import sys
+
+app = runpy.run_path("/usr/bin/facial-unlock")
+legacy = {
+    Path("/usr/local/bin/facial-unlock"): {
+        "e6e1e092f9366fc00a9111ab7edf0f843f9bbb9e4dbe4c7f51f09b8b3fa679f0",
+        "49165b82d020572f1653cf4537dd96d23290f6c269cf998cbcbf591694cefa45",
+        "4670b524f526f6ed1d71540ef63b0a7ffef4138a36e4496f83250a6a1ad91d4e",
+    },
+    Path("/usr/local/share/applications/facial-unlock.desktop"): {
+        "acdf2f103c80e9d2cad050ad7a057bdceb59588eb24d7d24a530c6d7af8dd60d",
+    },
+}
+remove = sys.argv[1] == "remove"
+backups = []
+if not remove:
+    for path, hashes in legacy.items():
+        if not path.exists():
+            continue
+        backup = path.with_name(path.name + ".pre-deb")
+        if (path.is_symlink() or backup.exists() or backup.is_symlink()
+                or hashlib.sha256(app["trusted_file"](path).read_bytes()).hexdigest() not in hashes):
+            sys.exit(f"Conflito com instalação local em {path}. Verifique antes de migrar.")
+        backups.append((path, backup))
+app["package_integrations"](remove)
+for path, backup in backups:
+    path.rename(backup)
+
+# An updater already running from the previous version reads this location once.
+old_revision = Path("/usr/local/lib/facial-unlock/revision")
+if backups and old_revision.is_file() and not old_revision.is_symlink():
+    stamp = app["trusted_file"](old_revision)
+    if app["REVISION"].fullmatch(stamp.read_text().strip()):
+        app["atomic_write"](stamp, app["installed_revision"]() + "\n")

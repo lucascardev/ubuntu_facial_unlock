@@ -22,9 +22,23 @@ Se você já baixou o projeto, rode `bash install.sh` dentro da pasta do reposit
 
 O instalador configura a webcam quando encontra um único dispositivo de captura e ainda não há uma câmera configurada. Se houver várias, consulte `v4l2-ctl --list-devices` e rode `bash install.sh --camera /dev/video0` com o dispositivo escolhido. O perfil PAM global do Howdy é desativado. O cadastro e a ativação ficam disponíveis no aplicativo após a instalação.
 
+## Ferramenta de configurações do Ubuntu
+
+O instalador cria o pacote `build/facial-unlock_amd64.deb` e o instala pelo APT. Para migrar uma instalação anterior já configurada, rode `bash install.sh --update` na cópia Git atualizada. Os lançadores antigos reconhecidos em `/usr/local` recebem o sufixo `.pre-deb`. Abra um novo terminal após a migração.
+
+Pressione **Super** e procure **Desbloqueio facial**. A janela de preferências tem três abas.
+
+- **Acesso** controla a tela de bloqueio, o terminal, os prompts do sistema e a extensão do GNOME.
+- **Rosto e Wi-Fi** reúne o teste da webcam, os cadastros e as redes confiáveis.
+- **Atualizações** verifica e instala versões publicadas no GitHub.
+
+As operações administrativas abrem um terminal para confirmação. Com a extensão ativa, o menu de **Configurações rápidas** do GNOME 51 também abre a janela durante a sessão desbloqueada. Saia e entre novamente na sessão para carregar a extensão instalada ou atualizada. Se necessário, ative **Atalho e animações** na aba **Acesso**. A ferramenta tem uma janela própria, separada da barra lateral das Configurações do GNOME.
+
+Para gerar apenas o pacote em uma cópia Git com as dependências de compilação instaladas, rode `make deb`. Em um computador com o Howdy já configurado, instale com `sudo apt install ./build/facial-unlock_amd64.deb`. Em uma instalação nova use o instalador completo para configurar o PPA e a câmera.
+
 ## Cadastro e ativação
 
-Abra **Desbloqueio facial** no menu do GNOME. Cadastre o rosto, confirme que a webcam funciona em **Testar câmera** e escolha onde quer ativar o reconhecimento. Você também pode usar o terminal:
+Na aba **Rosto e Wi-Fi**, cadastre o rosto e confirme que a webcam funciona em **Testar**. Escolha onde ativar o reconhecimento na aba **Acesso**. Você também pode usar o terminal:
 
 ```bash
 facial-unlock cadastrar
@@ -52,7 +66,7 @@ A exceção vale para o perfil salvo e o ponto de acesso em que você confirmou 
 
 ### Atualizar uma instalação existente
 
-Ao abrir **Desbloqueio facial**, o app consulta a branch `main` do GitHub via HTTPS. Você também pode clicar em **Verificar atualizações**. A versão corresponde ao identificador do commit. Se aparecer **Instalar atualização**, clique para ver as mudanças no terminal. Confirme com `s` e autorize o `sudo` quando solicitado. Depois, reabra o app.
+Ao abrir **Desbloqueio facial**, o app consulta a branch `main` do GitHub via HTTPS. Você também pode clicar em **Verificar** na aba **Atualizações**. A versão corresponde ao identificador do commit. Se aparecer **Instalar**, clique para ver as mudanças no terminal. Confirme com `s` e autorize o `sudo` quando solicitado. Depois, reabra o app.
 
 Pelo terminal, use `facial-unlock verificar` para consultar a versão e `facial-unlock atualizar-app` para instalar. A atualização usa uma pasta temporária, exige que a versão instalada faça parte do histórico da nova versão e executa os testes antes de instalar. O app confia no código publicado na branch e não verifica assinaturas de commits. Confira as mudanças antes de autorizar.
 
@@ -71,10 +85,12 @@ Para ativar os prompts gráficos pela primeira vez, rode `facial-unlock ativar-s
 
 Rode `facial-unlock desativar` para a tela de bloqueio, `facial-unlock desativar-terminal` para o `sudo` ou `facial-unlock desativar-sistema` para os prompts gráficos. Use `facial-unlock apagar` para excluir os modelos faciais da sua conta do Howdy.
 
+Para desinstalar o pacote, rode `sudo apt remove facial-unlock`. A remoção retira os blocos PAM gerenciados pelo aplicativo e a configuração específica do Polkit. Os modelos do Howdy e as redes confiáveis ficam preservados.
+
 ## Verificação do projeto
 
 ```bash
 make check
 ```
 
-Os testes cobrem a geração e a reversão dos blocos PAM. A leitura biométrica e o desbloqueio real exigem a sessão gráfica e a webcam do computador de destino.
+Os testes cobrem a geração, migração e remoção dos blocos PAM, a política de senha e as atualizações. A leitura biométrica e o desbloqueio real exigem a sessão gráfica e a webcam do computador de destino.

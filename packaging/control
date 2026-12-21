@@ -1,0 +1,12 @@
+Package: facial-unlock
+Version: @VERSION@
+Section: admin
+Priority: optional
+Architecture: amd64
+Maintainer: Lucas Cardev <lucascardev@users.noreply.github.com>
+Homepage: https://github.com/lucascardev/ubuntu_facial_unlock
+Depends: libc6 (>= 2.34), libpam0g, libsystemd0 (>= 257), systemd, python3 (>= 3.11), python3-gi, gir1.2-adw-1 (>= 1.5), gir1.2-gtk-4.0, gnome-shell, sudo, x-terminal-emulator, howdy (>= 3.0), libinireader0, git, ca-certificates, build-essential, libpam0g-dev, libsystemd-dev
+Recommends: network-manager, gdm3, v4l-utils
+Description: Desbloqueio facial e preferências de autenticação para Ubuntu
+ Gerencie cadastros do Howdy, autenticação local no GNOME, sudo,
+ Polkit e exceções de Wi-Fi confiável.

@@ -26,7 +26,7 @@ static int password_policy(const char *action, uid_t uid)
 {
     char uid_text[32];
     char *const args[] = {"/usr/bin/timeout", "3s", "/usr/bin/python3", "-I",
-        "/usr/local/lib/facial-unlock/policy.py", (char *) action, uid_text, NULL};
+        "/usr/lib/facial-unlock/policy.py", (char *) action, uid_text, NULL};
     char *const env[] = {NULL};
     pid_t child;
     pid_t result;

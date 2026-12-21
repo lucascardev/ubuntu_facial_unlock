@@ -1,3 +1,4 @@
+import {QuickToggle, SystemIndicator} from 'resource:///org/gnome/shell/ui/quickSettings.js';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -49,6 +50,21 @@ export default class FacialUnlockAnimations extends Extension {
             if (dialog.constructor.name === 'AuthenticationDialog')
                 dialog.connectObject('opened', () => this._animatePrompt(dialog), overlay);
         }, overlay);
+        this._settings = new SystemIndicator();
+        this._shortcut = new QuickToggle({
+            title: 'Desbloqueio facial',
+            iconName: 'camera-web-symbolic',
+            toggleMode: false,
+            visible: false,
+        });
+        this._shortcut.connect('clicked', () => {
+            if (Main.sessionMode.isLocked || !Main.sessionMode.allowSettings)
+                return;
+            Main.panel.statusArea.quickSettings.menu.close();
+            Gio.Subprocess.new(['/usr/bin/facial-unlock'], Gio.SubprocessFlags.NONE);
+        });
+        this._settings.quickSettingsItems.push(this._shortcut);
+        Main.panel.statusArea.quickSettings.addExternalIndicator(this._settings);
         this._refresh();
     }
 
@@ -59,6 +75,7 @@ export default class FacialUnlockAnimations extends Extension {
 
     _refresh() {
         const locked = Main.sessionMode.isLocked;
+        this._shortcut.visible = !locked && Main.sessionMode.allowSettings;
         const prefix = `${locked ? 'lock' : 'system'}-${GLib.get_user_name()}-`;
         const now = GLib.get_real_time() / GLib.USEC_PER_SEC;
         let active = false;
@@ -133,6 +150,10 @@ export default class FacialUnlockAnimations extends Extension {
     }
 
     disable() {
+        this._shortcut?.destroy();
+        this._shortcut = null;
+        this._settings?.destroy();
+        this._settings = null;
         if (this._expiryId)
             GLib.source_remove(this._expiryId);
         this._expiryId = 0;
