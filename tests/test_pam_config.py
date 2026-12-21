@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from facial_unlock import GUARD, add_block, managed_block, remove_block
+from facial_unlock import GUARD, add_block, managed_block, remove_block, system_mode_content, package_content
 
 
 GDM = """#%PAM-1.0
@@ -83,6 +83,24 @@ class PamConfigTests(unittest.TestCase):
         self.assertIn(f"{GUARD} ana 1000 stop", block[0])
         self.assertLess(block.start(), result.index("@include common-auth"))
         self.assertEqual(remove_block(result), polkit)
+
+    def test_automatic_polkit_preserves_fallback_and_explicit_mode(self):
+        base = "@include common-auth\n@include common-account\n"
+        manual = add_block(base, COMMON, ACCOUNT, MODULE, "polkit-1")
+        auto = system_mode_content(manual, ACCOUNT, True)
+        self.assertEqual(auto, manual.replace("ana 1000\n", "ana 1000 auto\n", 1))
+        self.assertTrue(managed_block(auto)["auto"])
+        self.assertEqual(system_mode_content(auto, ACCOUNT, True), auto)
+        self.assertEqual(system_mode_content(auto, ACCOUNT, False), manual)
+        self.assertEqual(package_content(auto, "polkit-1", False), auto)
+        self.assertEqual(remove_block(auto), base)
+
+    def test_mode_requires_active_polkit_for_same_account(self):
+        manual = add_block("@include common-auth\n", COMMON, ACCOUNT, MODULE, "polkit-1")
+        for content in ("", self.enable(), add_block(SUDO, COMMON, ACCOUNT, MODULE, "sudo"),
+                        manual.replace("ana 1000", "ana 1001"), manual.replace("ana 1000", "bob 1000")):
+            with self.assertRaises(ValueError):
+                system_mode_content(content, ACCOUNT, True)
 
     def test_sudo_services_keep_password_and_session_rules(self):
         for service in ("sudo", "sudo-i"):

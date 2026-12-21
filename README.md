@@ -69,7 +69,11 @@ facial-unlock ativar-sistema    # Prompts gráficos do Polkit
 
 Bloqueie a sessão com `Super+L` para testar o desbloqueio. Em um terminal do GNOME, rode `sudo -k` e depois `sudo -v` para testar a autenticação sem reutilizar o cache. Se o rosto não for reconhecido, aguarde a solicitação de senha.
 
-Nos prompts gráficos do sistema, confira a ação exibida e digite `ROSTO` para iniciar a leitura facial. Digite `SENHA` para seguir diretamente para a senha administrativa.
+Por padrão, nos prompts gráficos do sistema, confira a ação exibida e digite `ROSTO` para iniciar a leitura facial. Digite `SENHA` para seguir diretamente para a senha administrativa.
+
+Para iniciar a câmera sem digitar nada em cada solicitação, ative **Leitura automática no Polkit** na aba **Acesso** após habilitar as ferramentas do sistema. Pelo terminal, use `facial-unlock sistema-automatico`. Nesse modo, uma solicitação inesperada pode ser autorizada apenas porque a câmera reconheceu seu rosto. A leitura continua limitada à sua conta na sessão gráfica local desbloqueada. Em caso de falha, o sistema pede a senha.
+
+Teste com `pkexec /usr/bin/true`. O comando termina sem saída quando autorizado. Para voltar à confirmação manual, use `facial-unlock sistema-confirmar`.
 
 ### Senha periódica e Wi-Fi confiável
 

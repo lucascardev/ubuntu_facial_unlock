@@ -30,7 +30,7 @@ END = "# END facial-unlock"
 BLOCK = re.compile(
     rf"^{BEGIN}\n"
     rf"auth \[success=ignore default=(?P<skip>[123])\] {re.escape(str(GUARD))} "
-    rf"(?P<user>[-\w.]+) (?P<uid>[0-9]+)(?P<lock> lock)?\n"
+    rf"(?P<user>[-\w.]+) (?P<uid>[0-9]+)(?P<lock> lock)?(?P<auto> auto)?\n"
     rf"auth (?P<compare>sufficient|\[success=1 default=ignore\]) /[\w./+-]+/pam_howdy\.so\n"
     rf"(?P<stop>auth (?:optional|\[default=1\]) {re.escape(str(GUARD))} (?P=user) (?P=uid) stop\n)?"
     rf"(?P<confirm>auth sufficient {re.escape(str(GUARD))} (?P=user) (?P=uid) confirm\n)?"
@@ -50,7 +50,7 @@ TOGGLES = {
     "desativar-sistema": ((POLKIT,), False),
 }
 ADMIN = ("cadastrar", "listar", "testar", "apagar", "atualizar",
-         "confiar-wifi", "esquecer-wifi", *TOGGLES)
+         "confiar-wifi", "esquecer-wifi", "sistema-automatico", "sistema-confirmar", *TOGGLES)
 
 
 def managed_block(content):
@@ -62,7 +62,7 @@ def managed_block(content):
         timed = bool(block["lock"])
         stopped = bool(block["stop"])
         expected = "3" if timed else "2" if stopped else "1"
-        if (block["skip"] != expected or bool(block["include"]) != timed
+        if ((block["auto"] and (timed or not stopped)) or block["skip"] != expected or bool(block["include"]) != timed
             or bool(block["confirm"]) != timed or (timed and not stopped)
             or ((block["compare"] == "sufficient") == timed)
             or (stopped and ("[default=1]" in block["stop"]) != timed)):
@@ -334,6 +334,32 @@ def set_integration(account, paths, enable, upgrading=False):
     print(f"{label} · {'Ativado' if enable else 'Desativado'}")
 
 
+def system_mode_content(content, account, automatic):
+    block = managed_block(content)
+    if not block or block["skip"] != "2" or (block["user"], block["uid"]) != (
+            account.pw_name, str(account.pw_uid)):
+        raise ValueError("Ative as ferramentas do sistema para sua conta primeiro.")
+    end = block.end("uid")
+    suffix = block.end("auto") if block["auto"] else end
+    return content[:end] + (" auto" if automatic else "") + content[suffix:]
+
+
+def set_system_mode(account, automatic):
+    directory = os.open(PAM.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        if POLKIT.is_symlink() or not POLKIT.is_file():
+            raise ValueError("Ative as ferramentas do sistema para sua conta primeiro.")
+        content = trusted_file(POLKIT).read_bytes().decode()
+        updated = system_mode_content(content, account, automatic)
+        if updated != content:
+            atomic_write(POLKIT, updated)
+            os.fsync(directory)
+    finally:
+        os.close(directory)
+    print("Polkit · Leitura automática" if automatic else "Polkit · Confirmação com ROSTO")
+
+
 def package_content(content, service, remove):
     """Migrate only the recognized PAM block, preserving local rules around it."""
     start = content.find(BEGIN)
@@ -407,6 +433,8 @@ def status():
             block = managed_block(PAM.read_text(encoding="utf-8"))
             if not block["include"]:
                 state += " · Rode facial-unlock atualizar para aplicar o prazo de seis horas"
+        if paths == (POLKIT,) and users != {None}:
+            state += " · Leitura automática" if managed_block(POLKIT.read_text())["auto"] else " · Confirmação com ROSTO"
         integrations.append(f"{label} · {state}")
     backend = "Instalado" if any(Path(path).is_file() for path in ("/usr/bin/howdy", "/usr/local/bin/howdy")) else "Instalação pendente"
     cameras = ", ".join(path.name for path in sorted(Path("/dev").glob("video[0-9]*"))) or "Nenhuma acessível"
@@ -420,6 +448,9 @@ def admin_action(command):
             raise ValueError("Instale o aplicativo com bash install.sh.")
         trusted_file(APP)
         return subprocess.run(["/usr/bin/sudo", "--", APP, command], check=False).returncode
+    if command in {"sistema-automatico", "sistema-confirmar"}:
+        set_system_mode(account, command == "sistema-automatico")
+        return 0
     if command in TOGGLES:
         paths, enable = TOGGLES[command]
         set_integration(account, paths, enable)
@@ -531,6 +562,10 @@ def graphical_app():
         stack = Adw.ViewStack()
         layout.set_content(stack)
         header = Adw.HeaderBar()
+        logo = Gtk.Image.new_from_icon_name("facial-unlock")
+        logo.set_pixel_size(30)
+        logo.set_tooltip_text("Desbloqueio facial")
+        header.pack_start(logo)
         header.set_title_widget(Adw.ViewSwitcher(stack=stack))
         layout.add_top_bar(header)
 
@@ -577,6 +612,11 @@ def graphical_app():
                 b, ("desativar" if b.get_label() == "Desativar" else "ativar") + s))
             rows.append((item, button, paths))
 
+        mode, mode_button = row(services, "Leitura automática no Polkit", "camera-web-symbolic",
+                                "Ativar", subtitle="Seu rosto poderá autorizar uma solicitação inesperada sem um clique.")
+        mode_button.connect("clicked", lambda b: run_action(
+            b, "sistema-confirmar" if b.get_label() == "Desativar" else "sistema-automatico"))
+
         appearance = group(access, "Integração com o GNOME")
         shell, toggle = row(appearance, "Atalho e animações", "preferences-desktop-symbolic", "Ativar",
                             subtitle="Configurações rápidas, bloqueio e prompts gráficos")
@@ -608,9 +648,15 @@ def graphical_app():
         row(wifi, "Redes confiáveis", "edit-clear-symbolic", "Esquecer todas", "esquecer-wifi")
 
         def refresh(*_):
+            mode.set_visible(False)
             for item, button, paths in rows:
                 try:
                     users = {enrollment_for(path) for path in paths}
+                    if paths == (POLKIT,) and users == {pwd.getpwuid(os.getuid()).pw_name}:
+                        polkit = managed_block(POLKIT.read_text())
+                        automatic = polkit and polkit["auto"]
+                        mode_button.set_label("Desativar" if automatic else "Ativar")
+                        mode.set_visible(True)
                     active = users != {None}
                     state = "Desativado"
                     if active:

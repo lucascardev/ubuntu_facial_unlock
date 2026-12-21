@@ -3,7 +3,7 @@ set -euo pipefail
 umask 022
 [[ $(dpkg --print-architecture) == amd64 ]]
 revision=$(git rev-parse --verify HEAD)
-version="1.1.1+git$(git show -s --format=%ct HEAD).g${revision:0:8}"
+version="1.2+git$(git show -s --format=%ct HEAD).g${revision:0:8}"
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 make install DESTDIR="$stage"
