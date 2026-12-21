@@ -52,15 +52,20 @@ A exceção vale para o perfil salvo e o ponto de acesso em que você confirmou 
 
 ### Atualizar uma instalação existente
 
-Dentro da pasta do projeto:
+Ao abrir **Desbloqueio facial**, o app consulta a branch `main` do GitHub via HTTPS. Você também pode clicar em **Verificar atualizações**. A versão corresponde ao identificador do commit. Se aparecer **Instalar atualização**, clique para ver as mudanças no terminal. Confirme com `s` e autorize o `sudo` quando solicitado. Depois, reabra o app.
+
+Pelo terminal, use `facial-unlock verificar` para consultar a versão e `facial-unlock atualizar-app` para instalar. A atualização usa uma pasta temporária, exige que a versão instalada faça parte do histórico da nova versão e executa os testes antes de instalar. O app confia no código publicado na branch e não verifica assinaturas de commits. Confira as mudanças antes de autorizar.
+
+O atualizador preserva os rostos, a configuração do Howdy, as redes confiáveis e as integrações escolhidas. Não é preciso manter a pasta do projeto. O comando antigo `facial-unlock atualizar` apenas migra a configuração da tela de bloqueio.
+
+**Se a sua versão ainda não tem o atualizador**, rode uma vez dentro da pasta Git do projeto com o app já instalado:
 
 ```bash
-git pull --ff-only https://github.com/lucascardev/ubuntu_facial_unlock.git main
-bash install.sh
-facial-unlock ativar-sistema
+git pull --ff-only https://github.com/lucascardev/ubuntu_facial_unlock.git main &&
+    bash install.sh --update
 ```
 
-O instalador atualiza a configuração da tela de bloqueio já ativa e aumenta o tempo de leitura de 4 para 8 segundos quando encontra o valor padrão. Na primeira tentativa de desbloqueio após a atualização, digite a senha para iniciar o prazo. Se as animações ainda estiverem desativadas, saia e entre novamente na sessão, depois rode `gnome-extensions enable facial-unlock@lucascardev`.
+Para ativar os prompts gráficos pela primeira vez, rode `facial-unlock ativar-sistema` e confirme com `ROSTO`. Se as animações ainda estiverem desativadas, saia e entre novamente na sessão, depois rode `gnome-extensions enable facial-unlock@lucascardev`.
 
 ## Desativação
 

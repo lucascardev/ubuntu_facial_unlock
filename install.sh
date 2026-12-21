@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-    printf 'Uso: bash install.sh [--camera /dev/videoN]\n'
+    printf 'Uso: bash install.sh [--camera /dev/videoN | --update]\n'
     printf 'Instala o Howdy, o aplicativo GNOME e o módulo PAM.\n'
 }
 
@@ -12,8 +12,10 @@ error() {
 }
 
 camera=''
+update=false
 case ${1:-} in
     -h|--help) usage; exit 0 ;;
+    --update) [[ $# -eq 1 ]] || error "Use apenas --update."; update=true ;;
     --camera)
         [[ $# -eq 2 && -n $2 ]] || error 'Informe um dispositivo depois de --camera.'
         camera=$2
@@ -38,31 +40,56 @@ if [[ -n $camera ]]; then
         error "Dispositivo V4L2 inválido: $camera"
 fi
 
-printf 'Preparando os repositórios do Ubuntu e do Howdy…\n'
-sudo -v
-sudo apt-get update
-if ! command -v add-apt-repository >/dev/null; then
-    sudo apt-get install -y software-properties-common
-fi
-sudo add-apt-repository --yes --no-update ppa:ubuntuhandbook1/howdy
-sudo apt-get update
+revision=$(git -C "$project_dir" rev-parse --verify HEAD 2>/dev/null || printf unknown)
+if $update; then
+    [[ -x /usr/local/bin/facial-unlock && -f /etc/howdy/config.ini ]] ||
+        error 'Para a primeira instalação, rode bash install.sh.'
+    [[ $revision =~ ^[0-9a-f]{40}$ ]] || error 'Atualize usando uma cópia Git do projeto.'
+    make -C "$project_dir" check
+    sudo -v
+else
+    printf 'Preparando os repositórios do Ubuntu e do Howdy…\n'
+    sudo -v
+    sudo apt-get update
+    if ! command -v add-apt-repository >/dev/null; then
+        sudo apt-get install -y software-properties-common
+    fi
+    sudo add-apt-repository --yes --no-update ppa:ubuntuhandbook1/howdy
+    sudo apt-get update
 
-printf 'Instalando o Howdy e as dependências do aplicativo…\n'
-apt_status=0
-sudo apt-get install -y howdy libinireader0 build-essential libpam0g-dev libsystemd-dev \
-    python3-gi gir1.2-gtk-4.0 v4l-utils || apt_status=$?
-if [[ -f /usr/share/pam-configs/howdy ]]; then
-    sudo pam-auth-update --disable howdy
+    printf 'Instalando o Howdy e as dependências do aplicativo…\n'
+    apt_status=0
+    sudo apt-get install -y howdy libinireader0 build-essential libpam0g-dev libsystemd-dev \
+        git python3-gi gir1.2-gtk-4.0 v4l-utils || apt_status=$?
+    if [[ -f /usr/share/pam-configs/howdy ]]; then
+        sudo pam-auth-update --disable howdy
+    fi
+    if grep -Eiq '^[[:space:]]*auth[[:space:]]+[^#]*howdy' /etc/pam.d/common-auth; then
+        error 'O perfil global do Howdy ainda está ativo. Revise common-auth antes de continuar.'
+    fi
+    (( apt_status == 0 )) || exit "$apt_status"
+
 fi
-if grep -Eiq '^[[:space:]]*auth[[:space:]]+[^#]*howdy' /etc/pam.d/common-auth; then
-    error 'O perfil global do Howdy ainda está ativo. Revise common-auth antes de continuar.'
-fi
-(( apt_status == 0 )) || exit "$apt_status"
 
 printf 'Compilando e instalando o Facial Unlock…\n'
 make -C "$project_dir" -B install INSTALL='sudo install'
 sudo systemd-tmpfiles --create /usr/lib/tmpfiles.d/facial-unlock.conf
 sudo /usr/local/bin/facial-unlock atualizar
+
+record_version() {
+    local stamp
+    stamp=$(mktemp)
+    printf '%s\n' "$revision" > "$stamp"
+    sudo install -m 0644 "$stamp" /usr/local/lib/facial-unlock/revision
+    unlink "$stamp"
+}
+
+if $update; then
+    record_version
+    printf 'Aplicativo atualizado. Seus cadastros e configurações foram mantidos.\n'
+    /usr/local/bin/facial-unlock estado
+    exit 0
+fi
 
 config=/etc/howdy/config.ini
 [[ -r $config ]] || error "O pacote Howdy não disponibilizou $config."
@@ -103,7 +130,8 @@ if grep -Eq '^timeout[[:space:]]*=[[:space:]]*4[[:space:]]*$' "$config"; then
     sudo /usr/bin/howdy set timeout 8
 fi
 
-printf '\nInstalação concluída. Abra Desbloqueio facial para cadastrar seu rosto e escolher onde ativar.\n'
+record_version
+printf '\nInstalação concluída. Cadastros existentes foram mantidos. Abra Desbloqueio facial para gerenciar o acesso.\n'
 /usr/local/bin/facial-unlock estado
 if command -v gnome-extensions >/dev/null; then
     if ! gnome-extensions enable facial-unlock@lucascardev 2>/dev/null; then

@@ -390,6 +390,65 @@ def admin_action(command):
     return subprocess.run([backend, f"--user={account.pw_name}", action], check=False).returncode
 
 
+VERSION = GUARD.with_name("revision")
+REPOSITORY = "https://github.com/lucascardev/ubuntu_facial_unlock.git"
+REVISION = re.compile("[0-9a-f]{40}")
+
+
+def installed_revision():
+    if VERSION.is_file():
+        revision = VERSION.read_text().strip()
+        if REVISION.fullmatch(revision):
+            return revision
+    raise ValueError("Versão desconhecida. Rode bash install.sh --update na cópia Git do projeto.")
+
+
+def check_update(install=False):
+    if os.geteuid() == 0:
+        raise ValueError("Execute a atualização pela sua conta, sem sudo.")
+    current = installed_revision()
+    # Ignore local Git URL rewrites, hooks and credentials when fetching public code.
+    env = {"PATH": "/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0"}
+    with tempfile.TemporaryDirectory(prefix="facial-unlock-") as directory:
+        def git(*args):
+            return subprocess.run(
+                ["/usr/bin/git", "-c", "http.followRedirects=false", *args],
+                env=env, cwd=directory, capture_output=True, text=True,
+                check=True, timeout=30,
+            ).stdout.strip()
+
+        try:
+            remote = git("ls-remote", "--exit-code", REPOSITORY, "refs/heads/main")
+        except subprocess.SubprocessError as error:
+            raise ValueError(f"Versão {current[:8]} · GitHub indisponível. Tente novamente.") from error
+        latest, separator, ref = remote.partition("\t")
+        if not separator or not REVISION.fullmatch(latest) or ref != "refs/heads/main":
+            raise ValueError("Resposta de versão inválida do GitHub.")
+        if current == latest:
+            return f"Versão {current[:8]} atualizada.", False
+        if not install:
+            return f"Versão {current[:8]} · Disponível {latest[:8]}", True
+
+        git("clone", "--no-checkout", "--single-branch", "--branch", "main",
+            "--no-tags", REPOSITORY, ".")
+        if git("rev-parse", "HEAD") != latest:
+            raise ValueError("A versão mudou durante o download. Consulte novamente.")
+        try:
+            git("merge-base", "--is-ancestor", current, latest)
+        except subprocess.CalledProcessError as error:
+            raise ValueError("Histórico divergente. Atualização cancelada.") from error
+        print(f"{REPOSITORY}\nVersão instalada {current}\nNova versão {latest}")
+        print(git("log", "--oneline", "--max-count=10", f"{current}..{latest}"))
+        if input("Instalar esta versão? [s/N] ").strip().lower() not in {"s", "sim"}:
+            return "Atualização cancelada.", True
+        git("checkout", "--detach", latest)
+        subprocess.run(["/bin/bash", "install.sh", "--update"], cwd=directory, check=True)
+        if installed_revision() != latest:
+            raise ValueError("Não foi possível confirmar a versão instalada.")
+        return f"Versão {latest[:8]} instalada. Reabra o aplicativo.", False
+
+
 def graphical_app():
     if os.geteuid() == 0:
         raise ValueError("Abra a interface gráfica pela sua conta, sem sudo.")
@@ -398,7 +457,8 @@ def graphical_app():
     import gi
     gi.require_version("Gdk", "4.0")
     gi.require_version("Gtk", "4.0")
-    from gi.repository import Gdk, Gtk
+    from gi.repository import Gdk, GLib, Gtk
+    from threading import Thread
 
     if Gdk.Display.get_default() is None:
         raise ValueError("Não foi possível conectar à sessão gráfica. Use facial-unlock --help para ver os comandos.")
@@ -451,7 +511,39 @@ def graphical_app():
             content.append(row)
         refresh_button = Gtk.Button(label="Atualizar estado", halign=Gtk.Align.START)
         refresh_button.connect("clicked", refresh)
-        content.append(refresh_button)
+        versions = Gtk.Label(xalign=0, wrap=True)
+        content.append(versions)
+        controls = Gtk.Box(spacing=8)
+        controls.append(refresh_button)
+        verify = Gtk.Button(label="Verificar atualizações")
+        update = Gtk.Button(label="Instalar atualização")
+        update.add_css_class("suggested-action")
+        update.connect("clicked", run_action, "atualizar-app")
+        controls.append(verify)
+        controls.append(update)
+        content.append(controls)
+
+        def show_version(message, available):
+            versions.set_text(message)
+            update.set_visible(available)
+            verify.set_sensitive(True)
+            return GLib.SOURCE_REMOVE
+
+        def query():
+            try:
+                result = check_update()
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                result = str(error), False
+            GLib.idle_add(show_version, *result)
+
+        def check(*_):
+            verify.set_sensitive(False)
+            update.set_visible(False)
+            versions.set_text("Consultando atualizações no GitHub…")
+            Thread(target=query, daemon=True).start()
+
+        verify.connect("clicked", check)
+        check()
         content.append(feedback)
         window.connect("notify::is-active", refresh)
         refresh()
@@ -463,7 +555,7 @@ def graphical_app():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("comando", nargs="?", choices=("interface", "estado", *ADMIN), default="interface")
+    parser.add_argument("comando", nargs="?", choices=("interface", "estado", "verificar", "atualizar-app", *ADMIN), default="interface")
     parser.add_argument("--terminal", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
@@ -471,6 +563,9 @@ def main():
             return graphical_app()
         if args.comando == "estado":
             print(status())
+            return 0
+        if args.comando in {"verificar", "atualizar-app"}:
+            print(check_update(args.comando == "atualizar-app")[0])
             return 0
         return admin_action(args.comando)
     except (OSError, ValueError, KeyError, ImportError, configparser.Error, subprocess.SubprocessError) as error:
