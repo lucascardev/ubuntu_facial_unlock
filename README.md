@@ -6,25 +6,23 @@ A configuração é vinculada à conta local que fez o cadastro. O primeiro logi
 
 O Howdy guarda os modelos biométricos localmente. Uma webcam comum é suficiente para usar o app, mas o Howdy documenta que uma foto pode ser aceita. Ativar essa opção para o `sudo` permite que um reconhecimento bem-sucedido autorize comandos já concedidos à sua conta. [Segurança do Howdy](https://github.com/boltgolt/howdy#-a-note-on-security)
 
-## Instalação
+## Instalação no Ubuntu 26.10 amd64
 
-No Ubuntu amd64 com GNOME, cole o bloco abaixo no terminal da sua conta. Ele baixa o projeto e roda o instalador. O script usa `sudo` para instalar o Howdy do PPA de terceiros UbuntuHandbook, as dependências, o aplicativo, o lançador e o módulo PAM. [Versões do Ubuntu no PPA](https://ppa.launchpadcontent.net/ubuntuhandbook1/howdy/ubuntu/dists/)
+[Baixe o pacote completo com Howdy](https://github.com/lucascardev/ubuntu_facial_unlock/releases/latest/download/facial-unlock_amd64.deb) e o [arquivo SHA256SUMS](https://github.com/lucascardev/ubuntu_facial_unlock/releases/latest/download/SHA256SUMS). Na pasta onde salvou os dois, execute:
 
 ```bash
-if ! command -v git >/dev/null; then
-    sudo apt-get update && sudo apt-get install -y git
-fi
-git clone https://github.com/lucascardev/ubuntu_facial_unlock.git &&
-    bash ubuntu_facial_unlock/install.sh
+sha256sum -c SHA256SUMS && sudo apt install ./facial-unlock_amd64.deb
 ```
 
-Se você já baixou o projeto, rode `bash install.sh` dentro da pasta do repositório.
+O arquivo inclui o Howdy 3, o módulo PAM nativo, a biblioteca Python do dlib e os três modelos genéricos de reconhecimento. O APT instala as bibliotecas restantes dos repositórios do Ubuntu. A instalação do pacote pronto dispensa o PPA do Howdy. O pacote foi preparado para Python 3.14 e GNOME Shell 51 em computadores x86-64.
 
-O instalador configura a webcam quando encontra um único dispositivo de captura e ainda não há uma câmera configurada. Se houver várias, consulte `v4l2-ctl --list-devices` e rode `bash install.sh --camera /dev/video0` com o dispositivo escolhido. O perfil PAM global do Howdy é desativado. O cadastro e a ativação ficam disponíveis no aplicativo após a instalação.
+Se o Howdy separado já estiver instalado, o APT propõe removê-lo ao instalar o Facial Unlock, que passa a fornecer o motor. Revise a proposta do APT. O instalador mantém a configuração existente em `/etc/howdy/config.ini` e os cadastros locais em `/usr/share/dlib`. Se você usa uma integração PAM personalizada com o Howdy fora deste aplicativo, revise-a antes da migração. O aplicativo não habilita o perfil global do Howdy.
+
+Na primeira instalação, a câmera é configurada quando há um único dispositivo de captura. Se houver várias câmeras, consulte `v4l2-ctl --list-devices` e rode `sudo howdy set device_path /dev/video0` com o dispositivo escolhido.
 
 ## Ferramenta de configurações do Ubuntu
 
-O instalador cria o pacote `build/facial-unlock_amd64.deb` e o instala pelo APT. Para migrar uma instalação anterior já configurada, rode `bash install.sh --update` na cópia Git atualizada. Os lançadores antigos reconhecidos em `/usr/local` recebem o sufixo `.pre-deb`. Abra um novo terminal após a migração.
+O mesmo pacote serve para instalações novas e atualizações. Os lançadores antigos reconhecidos em `/usr/local` recebem o sufixo `.pre-deb`. Abra um novo terminal após a migração.
 
 Pressione **Super** e procure **Desbloqueio facial**. A janela de preferências tem três abas.
 
@@ -34,7 +32,16 @@ Pressione **Super** e procure **Desbloqueio facial**. A janela de preferências 
 
 As operações administrativas abrem um terminal para confirmação. Com a extensão ativa, o menu de **Configurações rápidas** do GNOME 51 também abre a janela durante a sessão desbloqueada. Saia e entre novamente na sessão para carregar a extensão instalada ou atualizada. Se necessário, ative **Atalho e animações** na aba **Acesso**. A ferramenta tem uma janela própria, separada da barra lateral das Configurações do GNOME.
 
-Para gerar apenas o pacote em uma cópia Git com as dependências de compilação instaladas, rode `make deb`. Em um computador com o Howdy já configurado, instale com `sudo apt install ./build/facial-unlock_amd64.deb`. Em uma instalação nova use o instalador completo para configurar o PPA e a câmera.
+### Compilar a partir do código-fonte
+
+Com Git instalado, execute:
+
+```bash
+git clone https://github.com/lucascardev/ubuntu_facial_unlock.git &&
+    bash ubuntu_facial_unlock/install.sh
+```
+
+Para gerar apenas `build/facial-unlock_amd64.deb` em uma cópia Git com as dependências de compilação instaladas, rode `make deb`. O processo extrai versões fixas dos arquivos originais do [UbuntuHandbook](https://ppa.launchpadcontent.net/ubuntuhandbook1/howdy/ubuntu/pool/main/), verificando o SHA-256 antes da extração. As licenças dos componentes integrados ficam em `/usr/share/doc/facial-unlock`. A compilação testa o carregamento dos três modelos públicos e rejeita arquivos de cadastro no pacote.
 
 ## Cadastro e ativação
 
@@ -85,7 +92,7 @@ Para ativar os prompts gráficos pela primeira vez, rode `facial-unlock ativar-s
 
 Rode `facial-unlock desativar` para a tela de bloqueio, `facial-unlock desativar-terminal` para o `sudo` ou `facial-unlock desativar-sistema` para os prompts gráficos. Use `facial-unlock apagar` para excluir os modelos faciais da sua conta do Howdy.
 
-Para desinstalar o pacote, rode `sudo apt remove facial-unlock`. A remoção retira os blocos PAM gerenciados pelo aplicativo e a configuração específica do Polkit. Os modelos do Howdy e as redes confiáveis ficam preservados.
+Para desinstalar o pacote, rode `sudo apt remove facial-unlock`. A remoção também desinstala o Howdy integrado e retira os blocos PAM gerenciados pelo aplicativo e a configuração específica do Polkit. Os modelos do Howdy e as redes confiáveis ficam preservados.
 
 ## Verificação do projeto
 

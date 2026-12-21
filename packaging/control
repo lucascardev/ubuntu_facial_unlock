@@ -5,8 +5,11 @@ Priority: optional
 Architecture: amd64
 Maintainer: Lucas Cardev <lucascardev@users.noreply.github.com>
 Homepage: https://github.com/lucascardev/ubuntu_facial_unlock
-Depends: libc6 (>= 2.34), libpam0g, libsystemd0 (>= 257), systemd, python3 (>= 3.11), python3-gi, gir1.2-adw-1 (>= 1.5), gir1.2-gtk-4.0, gnome-shell, sudo, x-terminal-emulator, howdy (>= 3.0), libinireader0, git, ca-certificates, build-essential, libpam0g-dev, libsystemd-dev
+Depends: libc6 (>= 2.43), libpam0g, libsystemd0 (>= 257), systemd, python3 (>= 3.14), python3 (<< 3.15), python3-numpy, python3-opencv, libevdev2, libpng16-16t64, libstdc++6 (>= 14), libgcc-s1, libx11-6, udev, python3-gi, gir1.2-adw-1 (>= 1.5), gir1.2-gtk-4.0, gnome-shell, sudo, x-terminal-emulator, libinireader0, git, ca-certificates, build-essential, libpam0g-dev, libsystemd-dev
+Conflicts: howdy
+Replaces: howdy
+Provides: howdy (= 3.0.0+git20251003~0stonking1)
 Recommends: network-manager, gdm3, v4l-utils
-Description: Desbloqueio facial e preferências de autenticação para Ubuntu
+Description: Desbloqueio facial com Howdy integrado para Ubuntu 26.10
  Gerencie cadastros do Howdy, autenticação local no GNOME, sudo,
  Polkit e exceções de Wi-Fi confiável.

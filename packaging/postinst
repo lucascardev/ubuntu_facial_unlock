@@ -8,6 +8,7 @@ if [ "$1" = configure ]; then
             exit 1
         fi
     fi
+    /usr/lib/facial-unlock/setup-camera
     systemd-tmpfiles --create /usr/lib/tmpfiles.d/facial-unlock.conf
     /usr/lib/facial-unlock/maintenance configure
 fi

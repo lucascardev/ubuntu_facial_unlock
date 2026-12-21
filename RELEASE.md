@@ -1,29 +1,19 @@
-## Desbloqueio facial para Ubuntu
+## Pacote completo com Howdy · Ubuntu 26.10 amd64
 
-Pacote para **Ubuntu 26.10 amd64 com GNOME 51**. A versão inclui preferências gráficas, atalho nas Configurações rápidas, desbloqueio da sessão e integrações opcionais com sudo e Polkit. O primeiro login usa senha.
+Um único instalador com o Howdy 3, o módulo PAM, a biblioteca Python do dlib e os três modelos genéricos de reconhecimento. Compatível com Python 3.14 e GNOME Shell 51. O APT resolve as demais dependências do Ubuntu. Dispensa instalar o PPA do Howdy.
 
-### Primeira instalação
+**[Baixar o instalador .deb](https://github.com/lucascardev/ubuntu_facial_unlock/releases/download/v1.1.0/facial-unlock_amd64.deb)** · [SHA256SUMS](https://github.com/lucascardev/ubuntu_facial_unlock/releases/download/v1.1.0/SHA256SUMS)
 
-O Howdy é uma dependência externa. Para instalar as dependências, configurar a câmera e instalar esta versão, use o terminal da sua conta:
-
-```bash
-sudo apt update && sudo apt install git &&
-git clone --branch v1.0.0 https://github.com/lucascardev/ubuntu_facial_unlock.git &&
-bash ubuntu_facial_unlock/install.sh
-```
-
-O instalador adiciona o PPA de terceiros UbuntuHandbook para obter o Howdy. Depois, abra **Desbloqueio facial**, cadastre seu próprio rosto e escolha as integrações na aba **Acesso**. Saia e entre novamente na sessão para carregar a extensão.
-
-### Se o Howdy 3 já está configurado
-
-Baixe os dois arquivos abaixo, abra o terminal na pasta dos downloads e execute:
+Na pasta dos dois arquivos, execute:
 
 ```bash
 sha256sum -c SHA256SUMS && sudo apt install ./facial-unlock_amd64.deb
 ```
 
-O pacote migra as integrações reconhecidas das versões anteriores. Cada computador mantém seus próprios cadastros. Para remover a ferramenta, use `sudo apt remove facial-unlock`.
+Se o Howdy separado já estiver instalado, o APT propõe removê-lo para usar a versão integrada. Revise as alterações antes de confirmar. A instalação mantém a configuração existente da câmera e os cadastros locais. Nenhum rosto pessoal acompanha este pacote.
 
-**Segurança:** o pacote modifica a configuração de autenticação local. Uma webcam comum pode aceitar uma foto. Avalie esse risco antes de habilitar o reconhecimento para ações administrativas. [Informações do Howdy](https://github.com/boltgolt/howdy#-a-note-on-security)
+Abra **Desbloqueio facial**. Para o primeiro uso, cadastre seu rosto e escolha as integrações na aba **Acesso**. Para o atalho nas Configurações rápidas, saia e entre novamente na sessão e ative **Atalho e animações**.
 
-Versão Debian `1.0+git1797889143.g43854838`. Código-fonte em [4385483](https://github.com/lucascardev/ubuntu_facial_unlock/commit/43854838a91dd88f0210782d01884d2b674c86a1).
+**Segurança** — Uma webcam comum pode aceitar uma foto. Considere esse risco antes de habilitar o reconhecimento para ações administrativas. O primeiro login usa senha.
+
+[Guia de instalação, atualização e remoção](https://github.com/lucascardev/ubuntu_facial_unlock/blob/v1.1.0/README.md)
