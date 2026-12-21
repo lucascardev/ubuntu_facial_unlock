@@ -8,24 +8,19 @@ O Howdy guarda os modelos biométricos localmente. Uma webcam comum é suficient
 
 ## Instalação
 
-Instale o Howdy com o módulo PAM nativo `pam_howdy.so`. Mantenha o perfil global do Howdy desativado para que a autenticação facial seja usada apenas nos serviços configurados pelo app. Se estiver compilando o Howdy, use `-Dinstall_pam_config=false`. [Opções de compilação do Howdy](https://github.com/boltgolt/howdy/blob/master/meson.options)
-
-No Ubuntu 26.10, o [PPA de terceiros UbuntuHandbook](https://ppa.launchpadcontent.net/ubuntuhandbook1/howdy/ubuntu/dists/) oferece o pacote Howdy 3 para `stonking`. Para instalar por essa opção:
+No Ubuntu amd64 com GNOME, cole o bloco abaixo no terminal da sua conta. Ele baixa o projeto e roda o instalador. O script usa `sudo` para instalar o Howdy do PPA de terceiros UbuntuHandbook, as dependências, o aplicativo, o lançador e o módulo PAM. [Versões do Ubuntu no PPA](https://ppa.launchpadcontent.net/ubuntuhandbook1/howdy/ubuntu/dists/)
 
 ```bash
-sudo sh -c 'add-apt-repository -y ppa:ubuntuhandbook1/howdy && apt-get install -y howdy libinireader0 build-essential libpam0g-dev libsystemd-dev python3-gi gir1.2-gtk-4.0 && pam-auth-update --disable howdy'
+if ! command -v git >/dev/null; then
+    sudo apt-get update && sudo apt-get install -y git
+fi
+git clone https://github.com/lucascardev/ubuntu_facial_unlock.git &&
+    bash ubuntu_facial_unlock/install.sh
 ```
 
-No Howdy, configure `[video]` com o `device_path` da webcam. Use o link persistente de `/dev/v4l/by-path/`, se disponível, ou o dispositivo de captura, por exemplo `/dev/video0`. Em `[core]`, mantenha `workaround = off` para que a leitura do rosto termine antes do pedido de senha.
+Se você já baixou o projeto, rode `bash install.sh` dentro da pasta do repositório.
 
-```bash
-sudo howdy config
-make
-sudo make install
-facial-unlock estado
-```
-
-A instalação copia o app, o lançador e o módulo. A ativação do PAM acontece depois do cadastro.
+O instalador configura a webcam quando encontra um único dispositivo de captura e ainda não há uma câmera configurada. Se houver várias, consulte `v4l2-ctl --list-devices` e rode `bash install.sh --camera /dev/video0` com o dispositivo escolhido. O perfil PAM global do Howdy é desativado. O cadastro e a ativação ficam disponíveis no aplicativo após a instalação.
 
 ## Cadastro e ativação
 
