@@ -79,7 +79,7 @@ Teste com `pkexec /usr/bin/true`. O comando termina sem saída quando autorizado
 
 Depois de seis horas desde a última senha aceita pelo GNOME, o próximo desbloqueio pede a senha. O prazo inclui o tempo em suspensão e só é renovado pela senha. O primeiro login após reiniciar continua no fluxo normal.
 
-Para liberar o desbloqueio facial após o prazo em casa, conecte-se a uma rede WPA2/WPA3 pessoal e bloqueie a tela. Mantenha a webcam coberta durante a tentativa e desbloqueie com a senha. Em até dois minutos, rode:
+Para cadastrar uma rede WPA2/WPA3 pessoal, use o mesmo ponto de acesso em que digitou a senha do GNOME há menos de seis horas. Se precisar renovar a confirmação, bloqueie a tela, cubra a webcam e desbloqueie com a senha. O cadastro da rede não reinicia o prazo. Para confirmar, execute o comando abaixo.
 
 ```bash
 facial-unlock confiar-wifi
