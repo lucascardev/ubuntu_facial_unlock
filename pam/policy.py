@@ -13,7 +13,6 @@ import time
 RUNTIME = Path("/run/facial-unlock")
 SETTINGS = Path("/etc/facial-unlock")
 PASSWORD_WINDOW = 6 * 60 * 60
-WIFI_CONFIRM_WINDOW = 120
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 BSSID = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
 
@@ -129,8 +128,16 @@ def main():
         return 0 if access_allowed(stamp, trusted, active_wifi) else 1
     if action == "trust":
         wifi = active_wifi()
-        if not wifi or wifi != stamp.get("wifi") or not 0 <= stamp_age(stamp) < WIFI_CONFIRM_WINDOW:
-            print("Conecte-se a uma rede WPA2/WPA3 pessoal, desbloqueie o GNOME com a senha e tente novamente em até 2 minutos.", file=sys.stderr)
+        if not wifi:
+            print("Conecte-se a uma rede WPA2/WPA3 pessoal e tente novamente.", file=sys.stderr)
+            return 1
+        if not 0 <= stamp_age(stamp) < PASSWORD_WINDOW:
+            print("O cadastro exige uma senha aceita pelo GNOME há menos de 6 horas. "
+                  "Desbloqueie a tela com a senha nesta rede.", file=sys.stderr)
+            return 1
+        if wifi != stamp.get("wifi"):
+            print("O ponto de acesso atual difere do registrado na última senha. "
+                  "Desbloqueie o GNOME com a senha nesta rede.", file=sys.stderr)
             return 1
         if wifi not in trusted:
             save_json(settings_path, [*trusted, wifi], 0o700)

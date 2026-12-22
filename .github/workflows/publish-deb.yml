@@ -1,4 +1,4 @@
-name: Publish Facial Unlock v1.2.0
+name: Publish Facial Unlock v1.2.1
 on:
   push:
     branches: [publish/v1.0.0]
@@ -17,17 +17,17 @@ jobs:
         run: |
           set -eu
           sha256sum -c SHA256SUMS
-          test "$(sha256sum facial-unlock_amd64.deb | cut -d' ' -f1)" = 0b6dcffc6354772e0f11b19a9207240f20c59f7b8b0a99080188628eaf9a0bda
+          test "$(sha256sum facial-unlock_amd64.deb | cut -d' ' -f1)" = a08a72e6dba7ae588c8eae25e534277ef66bca89c5b1b394f9de3c4d6e11bf43
           test "$(dpkg-deb -f facial-unlock_amd64.deb Architecture)" = amd64
           dpkg-deb -x facial-unlock_amd64.deb extracted
-          test "$(cat extracted/usr/lib/facial-unlock/revision)" = d5653a729239c38a2a0601c84c6ae8cec09102c0
+          test "$(cat extracted/usr/lib/facial-unlock/revision)" = 4f80ccee28efe2d0e3deccff5209ad0585ab18fa
       - name: Publish verified installer
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/tags/v1.2.0 --jq .object.sha)" = d5653a729239c38a2a0601c84c6ae8cec09102c0
-          gh release create v1.2.0 --verify-tag --title 'Facial Unlock 1.2.0 · Howdy integrado · Ubuntu 26.10 amd64' \
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/tags/v1.2.1 --jq .object.sha)" = 4f80ccee28efe2d0e3deccff5209ad0585ab18fa
+          gh release create v1.2.1 --verify-tag --title 'Facial Unlock 1.2.1 · Howdy integrado · Ubuntu 26.10 amd64' \
             --notes-file RELEASE.md facial-unlock_amd64.deb SHA256SUMS
-          gh release download v1.2.0 -D verify
+          gh release download v1.2.1 -D verify
           (cd verify && sha256sum -c ../SHA256SUMS)

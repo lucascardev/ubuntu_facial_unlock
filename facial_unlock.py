@@ -643,7 +643,7 @@ def graphical_app():
         clear.add_css_class("destructive-action")
         wifi = group(personal, "Wi-Fi confiável",
                      "Após seis horas, o desbloqueio exige senha fora das redes confiáveis. "
-                     "Confie nesta rede até dois minutos depois de desbloquear com a senha.")
+                     "Para confiar neste ponto de acesso, use a senha do GNOME nele e confirme antes de completar seis horas.")
         row(wifi, "Rede atual", "network-wireless-symbolic", "Confiar", "confiar-wifi")
         row(wifi, "Redes confiáveis", "edit-clear-symbolic", "Esquecer todas", "esquecer-wifi")
 
